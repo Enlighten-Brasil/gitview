@@ -3,7 +3,7 @@ import type { EChartsOption } from 'echarts'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nestBySum } from '../aggregations'
-import { axisLabel, legendText, PALETTE, splitLine, tooltipBase } from '../chartTheme'
+import { axisLabel, chartPalette, legendText, splitLine, tooltipBase } from '../chartTheme'
 import { filteredMonthly, filteredWeekly, inPeriodMonth, scopeMatches, stats } from '../data'
 import ChartPanel from './ChartPanel.vue'
 
@@ -60,7 +60,7 @@ const option = computed<EChartsOption>(() => {
   }))
 
   return {
-    color: PALETTE,
+    color: chartPalette(),
     tooltip: tooltipBase({ trigger: 'axis', axisPointer: { type: 'shadow' } }),
     // perfil do dev: autor único, legenda dispensável; `top` explícito — o
     // default do ECharts é BASE e a legenda caía sobre o slider do dataZoom

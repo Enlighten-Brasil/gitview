@@ -1,4 +1,5 @@
 import type { EChartsOption, LegendComponentOption, PieSeriesOption, TooltipComponentOption, YAXisComponentOption } from 'echarts'
+import { ref } from 'vue'
 import { getComposer } from './i18n'
 
 /**
@@ -97,9 +98,46 @@ function oklchToHex(input: string, fallback = OKLCH_FALLBACK): string {
   return alpha >= 1 ? hex : `${hex}${toByteHex(alpha)}` // hex8 com alpha embutido
 }
 
+/**
+ * Versão do tema: o Nuxt UI (color-mode) troca a classe `dark`/`light` no
+ * <html> depois do boot e a cada mudança do sistema — o Vue não observa o DOM.
+ * `resolve()` lê esta ref, então todo computed de opção que toca `ct`/helpers
+ * recalcula na troca, e o cache (que antes congelava o 1º tema) é descartado.
+ */
+const themeVersion = ref(0)
+let watching = false
+
+function watchTheme() {
+  if (watching || typeof MutationObserver === 'undefined')
+    return
+  watching = true
+  const bump = () => {
+    cache = null
+    themeVersion.value++
+  }
+  new MutationObserver(bump).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  if (typeof matchMedia !== 'undefined')
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', bump)
+}
+
+/** tema ativo: Nuxt UI (color-mode) aplica a classe `dark` no <html>; fallback = preferência do sistema */
+export function isDarkTheme(): boolean {
+  void themeVersion.value
+  if (typeof document === 'undefined')
+    return true
+  const cls = document.documentElement.classList
+  if (cls.contains('dark'))
+    return true
+  if (cls.contains('light'))
+    return false
+  return typeof matchMedia === 'undefined' ? true : !matchMedia('(prefers-color-scheme: light)').matches
+}
+
 function resolve(): Record<string, string> {
+  void themeVersion.value // dependência reativa — ver themeVersion
   if (cache)
     return cache
+  watchTheme()
   const css = getComputedStyle(document.documentElement)
   const v = (name: string, fallback: string) => {
     const raw = css.getPropertyValue(name).trim()
@@ -110,6 +148,7 @@ function resolve(): Record<string, string> {
     return /oklch/i.test(raw) ? oklchToHex(raw, fallback) : raw
   }
   cache = {
+    highlighted: v('--ui-text-highlighted', '#e2e8f0'),
     text: v('--ui-text-muted', '#9aa3b2'),
     textDim: v('--ui-text-dimmed', '#6b7280'),
     border: v('--ui-border', '#262b36'),
@@ -135,7 +174,7 @@ export const ct = new Proxy({} as ReturnType<typeof resolve>, {
   get: (_, key: string) => resolve()[key],
 })
 
-/** Paleta categórica (tons 400 do Tailwind) p/ séries empilhadas e pizzas. */
+/** Paleta categórica do tema escuro (tons 400 do Tailwind) p/ séries empilhadas e pizzas. */
 export const PALETTE = [
   '#60a5fa',
   '#34d399',
@@ -151,14 +190,44 @@ export const PALETTE = [
   '#f472b6',
 ]
 
-/** Rampa de heatmap: fundo → tom escuro → tom médio → tom claro. */
+/**
+ * Mesmas famílias da PALETTE (mesmo índice = mesma cor de dev nos dois temas)
+ * em tons 600: os 400 reprovam contraste 3:1 em 12/12 sobre branco (spike
+ * #125, mín 1,51:1); os 600 medem mín 3,09:1.
+ */
+export const PALETTE_LIGHT = [
+  '#2563eb',
+  '#059669',
+  '#d97706',
+  '#7c3aed',
+  '#dc2626',
+  '#0891b2',
+  '#65a30d',
+  '#c026d3',
+  '#ea580c',
+  '#0d9488',
+  '#4f46e5',
+  '#db2777',
+]
+
+/** paleta categórica do tema ativo (reativa à troca de tema) */
+export function chartPalette(): string[] {
+  return isDarkTheme() ? PALETTE : PALETTE_LIGHT
+}
+
+/**
+ * Rampa de heatmap: fundo → … → tom de maior contraste com o fundo. No escuro
+ * o pico é o tom claro (300); no claro a rampa inverte e o pico é o 900 —
+ * senão o valor máximo "sumia" no fundo branco.
+ */
 export function heatRamp(family: 'primary' | 'success' | 'violet'): string[] {
   const c = resolve()
-  if (family === 'success')
-    return [c.elevated, c.success900, c.success500, c.success300]
-  if (family === 'violet')
-    return [c.elevated, c.violet900, c.violet500, c.violet300]
-  return [c.elevated, c.primary900, c.primary, c.primary300]
+  const [dim, mid, bright] = family === 'success'
+    ? [c.success900, c.success500, c.success300]
+    : family === 'violet'
+      ? [c.violet900, c.violet500, c.violet300]
+      : [c.primary900, c.primary, c.primary300]
+  return isDarkTheme() ? [c.elevated, dim, mid, bright] : [c.elevated, bright, mid, dim]
 }
 
 /** Tooltip base com cara de dropdown do Nuxt UI. */
@@ -167,7 +236,7 @@ export function tooltipBase(extra?: TooltipComponentOption): TooltipComponentOpt
   return {
     backgroundColor: c.elevated,
     borderColor: c.border,
-    textStyle: { color: '#e2e8f0', fontSize: 12 },
+    textStyle: { color: c.highlighted, fontSize: 12 },
     ...extra,
   }
 }
@@ -214,7 +283,7 @@ export function donutBase(slices: DonutSlice[], opts: { center?: [string, string
       : { name: s.name, value: s.value }),
   }
   return {
-    color: PALETTE,
+    color: chartPalette(),
     tooltip: tooltipBase({
       trigger: 'item',
       formatter: (params: unknown) => {

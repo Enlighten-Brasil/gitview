@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { ProgressScope } from '../types'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { PALETTE } from '../chartTheme'
+import { isDarkTheme, PALETTE, PALETTE_LIGHT } from '../chartTheme'
 
 /**
  * Paletas do grafo de commits (issue #127 — números medidos no spike #125):
@@ -20,26 +20,6 @@ import { PALETTE } from '../chartTheme'
  */
 
 /**
- * Conjunto do tema claro (tons 600 medidos no spike #125 — mín 3,09:1 vs
- * #ffffff), na ordem de famílias do dark: blue, amber, indigo, orange, cyan,
- * red, teal, pink, emerald, fuchsia, lime, violet.
- */
-export const GRAPH_LANE_LIGHT = [
-  '#2563eb',
-  '#d97706',
-  '#4f46e5',
-  '#ea580c',
-  '#0891b2',
-  '#dc2626',
-  '#0d9488',
-  '#db2777',
-  '#059669',
-  '#c026d3',
-  '#65a30d',
-  '#7c3aed',
-]
-
-/**
  * PALETTE na ordem gulosa de matiz do spike #125 (índices: #60a5fa #fbbf24
  * #818cf8 #fb923c #22d3ee #f87171 #2dd4bf #f472b6 #34d399 #e879f9 #a3e635
  * #a78bfa — distância mínima entre vizinhas 146,6°).
@@ -49,17 +29,12 @@ const DARK_ORDER = [0, 2, 10, 8, 5, 4, 9, 11, 1, 7, 6, 3]
 /** paleta dark do grafo — permutação da PALETTE (fonte única: chartTheme.ts) */
 export const GRAPH_LANE_DARK = DARK_ORDER.map(i => PALETTE[i % PALETTE.length])
 
-/** tema ativo: Nuxt UI (color-mode) aplica a classe `dark` no <html>; fallback = preferência do sistema */
-function isDarkTheme(): boolean {
-  if (typeof document === 'undefined')
-    return true
-  const cls = document.documentElement.classList
-  if (cls.contains('dark'))
-    return true
-  if (cls.contains('light'))
-    return false
-  return typeof matchMedia === 'undefined' ? true : !matchMedia('(prefers-color-scheme: light)').matches
-}
+/**
+ * Conjunto do tema claro (tons 600 medidos no spike #125 — mín 3,09:1 vs
+ * #ffffff): PALETTE_LIGHT na mesma ordem do dark — blue, amber, indigo,
+ * orange, cyan, red, teal, pink, emerald, fuchsia, lime, violet.
+ */
+export const GRAPH_LANE_LIGHT = DARK_ORDER.map(i => PALETTE_LIGHT[i % PALETTE_LIGHT.length])
 
 /**
  * Cor de uma lane/branch (índice estável do algoritmo de lanes), com wrap no
