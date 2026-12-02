@@ -165,6 +165,7 @@ describe('catálogos', () => {
       'compare.chart.devs': 'Commits por dev — A × B',
       'compare.chart.timeline': 'Série diária A × B (alinhada pelo dia relativo)',
       'compare.empty': 'Sem dados nos filtros atuais.',
+      'compare.invalidWindow': 'Janela {side} inválida — o início está depois do fim.',
       'compare.metric.activeDays': 'Dias ativos',
       'compare.metric.commits': 'Commits',
       'compare.metric.commitsPerDay': 'Commits/dia',

@@ -94,6 +94,16 @@ function formatDay(d: Date): string {
 }
 
 /**
+ * "hoje" canônico em YYYY-MM-DD pelos componentes UTC — mesma convenção do
+ * quickRange/isoWeekKey (date.ts). Componentes LOCAIS divergiriam dos atalhos
+ * da sidebar perto da virada do dia (medido no QA: janelas discordavam em 1
+ * dia entre "7 dias" e "30 dias").
+ */
+export function todayYmd(now: Date = new Date()): string {
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`
+}
+
+/**
  * tamanho da janela em dias calendário, inclusivo nas duas pontas
  * (2026-01-01..2026-01-01 = 1 dia). 0 quando `to < from` ou formato inválido.
  */

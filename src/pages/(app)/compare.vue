@@ -11,7 +11,7 @@ import type { CompareWindow } from '@/compare'
 import type { DailyRow } from '@/types'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { compareWindows, lastNDaysWindow, pairFromWindow } from '@/compare'
+import { compareWindows, lastNDaysWindow, pairFromWindow, todayYmd } from '@/compare'
 import CompareCards from '@/components/compare/CompareCards.vue'
 import CompareDevBars from '@/components/compare/CompareDevBars.vue'
 import CompareTable from '@/components/compare/CompareTable.vue'
@@ -33,23 +33,18 @@ const { t } = useI18n({ useScope: 'global' })
 // daily.json é lazy/opcional (issue #175/#176) — loader idempotente (cache)
 onMounted(loadDaily)
 
-/** YYYY-MM-DD dos componentes LOCAIS (mesma convenção do quickRange do FilterBar) */
-function ymdLocal(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /**
  * janela A default: o período do dashboard quando resolve para datas concretas
  * (range custom → from/to; preset → cutoff..hoje); "Tudo" cai nos últimos 30
  * dias (comparar "tudo × nada" não tem utilidade). B = janela anterior.
  */
 function anchorWindow(): CompareWindow {
-  const today = ymdLocal(new Date())
+  const today = todayYmd()
   if (isCustomRange())
     return { from: filters.dateFrom ?? '1970-01-01', to: filters.dateTo ?? today }
   const cut = cutoff()
   if (cut)
-    return { from: ymdLocal(cut), to: today }
+    return { from: todayYmd(cut), to: today }
   return lastNDaysWindow(30, today)
 }
 

@@ -32,6 +32,7 @@
   "compare.chart.day": "día de la ventana",
   "compare.chart.devs": "Commits por dev — A × B",
   "compare.chart.timeline": "Serie diaria A × B (alineada por día relativo)",
+  "compare.invalidWindow": "Ventana {side} inválida — el inicio está después del fin.",
   "compare.empty": "Sin datos en los filtros actuales.",
   "compare.noDailyTitle": "Datos insuficientes",
   "compare.noDaily": "La comparación usa daily.json (historial día-preciso) — vuelva a recolectar los datos para generarlo."

@@ -9,8 +9,7 @@ import type { CompareWindow } from '@/compare'
 import { parseDate } from '@internationalized/date'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { lastNDaysWindow, pairFromWindow, windowLengthDays } from '@/compare'
-import { fmtDate } from '@/format'
+import { lastNDaysWindow, pairFromWindow, todayYmd, windowLengthDays } from '@/compare'
 
 const a = defineModel<CompareWindow>('a', { required: true })
 const b = defineModel<CompareWindow>('b', { required: true })
@@ -29,8 +28,7 @@ const presetKeys: Record<PresetId, string> = {
 
 /** janela do preset (A) — B sempre recua pra janela anterior equivalente */
 function presetWindow(id: PresetId): CompareWindow {
-  const now = new Date()
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const today = todayYmd()
   if (id === 'month') {
     const from = `${today.slice(0, 7)}-01`
     return { from, to: today }
@@ -50,9 +48,15 @@ function usePrevious() {
   b.value = pairFromWindow(a.value).b
 }
 
-/** rótulo compacto da janela ("dd/mm – dd/mm") */
+/**
+ * rótulo da janela ("dd/mm/aaaa – dd/mm/aaaa") — formata a STRING canônica
+ * com Date em UTC puro (timeZone UTC): round-trip por fuso local deslocava o
+ * dia em −1 fora de UTC (medido no QA). Locale define a ordem dia/mês.
+ */
 function windowLabel(w: CompareWindow): string {
-  return `${fmtDate(w.from)} – ${fmtDate(w.to)}`
+  const f = (day: string): string =>
+    new Date(`${day}T00:00:00Z`).toLocaleDateString(locale.value, { timeZone: 'UTC' })
+  return `${f(w.from)} – ${f(w.to)}`
 }
 
 // calendário range (draft local — só range completo aplica; reabrir ressincroniza)
@@ -140,7 +144,13 @@ const sizes = computed(() => ({ a: windowLengthDays(a.value), b: windowLengthDay
         </div>
       </div>
     </div>
-    <p v-if="sizes.a !== sizes.b" class="text-xs text-dimmed">
+    <p v-if="sizes.a === 0" class="text-xs text-error">
+      {{ t('compare.invalidWindow', { side: 'A' }) }}
+    </p>
+    <p v-else-if="sizes.b === 0" class="text-xs text-error">
+      {{ t('compare.invalidWindow', { side: 'B' }) }}
+    </p>
+    <p v-else-if="sizes.a !== sizes.b" class="text-xs text-dimmed">
       {{ t('compare.uneven', { a: sizes.a, b: sizes.b }) }}
     </p>
   </div>

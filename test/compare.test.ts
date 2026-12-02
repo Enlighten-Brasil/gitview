@@ -8,6 +8,7 @@ import {
   metricsForWindow,
   pairFromWindow,
   previousWindow,
+  todayYmd,
   windowLengthDays,
 } from '../src/compare'
 
@@ -84,6 +85,14 @@ describe('lastNDaysWindow / pairFromWindow', () => {
     const pair = pairFromWindow({ from: '2026-03-10', to: '2026-03-16' })
     expect(pair.a).toEqual({ from: '2026-03-10', to: '2026-03-16' })
     expect(pair.b).toEqual({ from: '2026-03-03', to: '2026-03-09' })
+  })
+})
+
+describe('todayYmd', () => {
+  it('usa componentes UTC — mesmo "hoje" do quickRange da sidebar', () => {
+    // 23:59 UTC ainda é dia 2 em UTC, mesmo perto da virada local
+    expect(todayYmd(new Date(Date.UTC(2026, 10, 2, 23, 59)))).toBe('2026-11-02')
+    expect(todayYmd(new Date(Date.UTC(2026, 10, 3, 0, 1)))).toBe('2026-11-03')
   })
 })
 

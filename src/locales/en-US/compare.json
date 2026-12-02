@@ -32,6 +32,7 @@
   "compare.chart.day": "window day",
   "compare.chart.devs": "Commits per dev — A × B",
   "compare.chart.timeline": "Daily series A × B (aligned by relative day)",
+  "compare.invalidWindow": "Invalid window {side} — start is after end.",
   "compare.empty": "No data for the current filters.",
   "compare.noDailyTitle": "Not enough data",
   "compare.noDaily": "The comparison uses daily.json (day-precise history) — recollect the data to generate it."
