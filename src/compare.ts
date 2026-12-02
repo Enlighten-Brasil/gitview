@@ -224,6 +224,20 @@ function mergeBy(
   return out.sort((x, y) => y.commits.delta - x.commits.delta || x.key.localeCompare(y.key))
 }
 
+/** janela dos últimos `n` dias terminando em `today` (YYYY-MM-DD), inclusiva */
+export function lastNDaysWindow(n: number, today: string): CompareWindow {
+  const end = parseDay(today)
+  if (!end || n < 1)
+    return { from: today, to: today }
+  const start = new Date(end.getTime() - (n - 1) * DAY_MS)
+  return { from: formatDay(start), to: today }
+}
+
+/** par A/B com B = janela anterior equivalente de A (default do comparativo) */
+export function pairFromWindow(a: CompareWindow): { a: CompareWindow, b: CompareWindow } {
+  return { a: { ...a }, b: previousWindow(a) }
+}
+
 /**
  * compara duas janelas: métricas A/B, deltas de todas as métricas e a
  * decomposição por autor e por repo. Janelas sobrepostas contam nas duas.

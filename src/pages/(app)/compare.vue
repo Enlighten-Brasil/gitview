@@ -1,0 +1,100 @@
+<script setup lang="ts">
+/**
+ * Comparativo entre duas janelas (issue #301, épica #299) — A (base) × B
+ * (comparado) sobre o daily.json, com métricas A/B/Δ nos cards e evolução por
+ * dev/repo nas tabelas. Rota `filters: 'full'`: herda repos/autor/bots/escopo
+ * da sidebar; o seletor de período fica oculto (as janelas A/B vivem aqui —
+ * mesma guarda do /branches no FilterBar). Sem daily.json (coleta anterior à
+ * issue #175) a página degrada com aviso, nunca exceção.
+ */
+import type { CompareWindow } from '@/compare'
+import type { DailyRow } from '@/types'
+import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { compareWindows, lastNDaysWindow, pairFromWindow } from '@/compare'
+import CompareCards from '@/components/compare/CompareCards.vue'
+import CompareTable from '@/components/compare/CompareTable.vue'
+import CompareWindowBar from '@/components/compare/CompareWindowBar.vue'
+import { authorSelected, daily, filters, isBot, isCustomRange, loadDaily, repoSelected, scopeMatches } from '@/data'
+import { cutoff } from '@/filters-core'
+
+definePage({
+  meta: {
+    section: 'compare',
+    filters: 'full',
+    title: 'nav.sections.compare',
+  },
+})
+
+const { t } = useI18n({ useScope: 'global' })
+
+// daily.json é lazy/opcional (issue #175/#176) — loader idempotente (cache)
+onMounted(loadDaily)
+
+/** YYYY-MM-DD dos componentes LOCAIS (mesma convenção do quickRange do FilterBar) */
+function ymdLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * janela A default: o período do dashboard quando resolve para datas concretas
+ * (range custom → from/to; preset → cutoff..hoje); "Tudo" cai nos últimos 30
+ * dias (comparar "tudo × nada" não tem utilidade). B = janela anterior.
+ */
+function anchorWindow(): CompareWindow {
+  const today = ymdLocal(new Date())
+  if (isCustomRange())
+    return { from: filters.dateFrom ?? '1970-01-01', to: filters.dateTo ?? today }
+  const cut = cutoff()
+  if (cut)
+    return { from: ymdLocal(cut), to: today }
+  return lastNDaysWindow(30, today)
+}
+
+const initial = pairFromWindow(anchorWindow())
+const a = ref<CompareWindow>(initial.a)
+const b = ref<CompareWindow>(initial.b)
+
+// predicado único de seleção (repo/autor/bots/escopo) — o mesmo do dashboard;
+// o motor de comparação não conhece filtros (issue #300)
+function pred(r: DailyRow): boolean {
+  return repoSelected(r.repo) && authorSelected(r.author, isBot(r.author)) && scopeMatches(r)
+}
+
+const result = computed(() =>
+  daily.value ? compareWindows(daily.value, a.value, b.value, pred) : null,
+)
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <CompareWindowBar v-model:a="a" v-model:b="b" />
+    <UAlert
+      v-if="!daily"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-database-zap"
+      :title="t('compare.noDailyTitle')"
+      :description="t('compare.noDaily')"
+    />
+    <template v-else-if="result">
+      <section id="resumo">
+        <CompareCards :a="result.a" :b="result.b" />
+      </section>
+      <section id="pessoas">
+        <CompareTable
+          :rows="result.byAuthor"
+          :title="t('compare.table.authors')"
+          key-label="compare.table.dev"
+        />
+      </section>
+      <section id="repos">
+        <CompareTable
+          :rows="result.byRepo"
+          :title="t('compare.table.repos')"
+          key-label="compare.table.repo"
+        />
+      </section>
+    </template>
+  </div>
+</template>

@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   compareWindows,
   inWindow,
+  lastNDaysWindow,
   metricDelta,
   metricsForWindow,
+  pairFromWindow,
   previousWindow,
   windowLengthDays,
 } from '../src/compare'
@@ -63,6 +65,25 @@ describe('previousWindow', () => {
       .toEqual({ from: '2026-01-10', to: '2026-01-01' })
     expect(previousWindow({ from: '2026-02-31', to: '2026-02-31' }))
       .toEqual({ from: '2026-02-31', to: '2026-02-31' })
+  })
+})
+
+describe('lastNDaysWindow / pairFromWindow', () => {
+  it('janela dos últimos N dias termina em today e é inclusiva', () => {
+    expect(lastNDaysWindow(30, '2026-03-31')).toEqual({ from: '2026-03-02', to: '2026-03-31' })
+    expect(lastNDaysWindow(1, '2026-03-31')).toEqual({ from: '2026-03-31', to: '2026-03-31' })
+    expect(lastNDaysWindow(30, '2026-01-15')).toEqual({ from: '2025-12-17', to: '2026-01-15' })
+  })
+
+  it('n inválido ou data fora do formato cai na janela de 1 dia', () => {
+    expect(lastNDaysWindow(0, '2026-03-31')).toEqual({ from: '2026-03-31', to: '2026-03-31' })
+    expect(lastNDaysWindow(30, '31/03/2026')).toEqual({ from: '31/03/2026', to: '31/03/2026' })
+  })
+
+  it('pairFromWindow deriva B como a janela anterior equivalente', () => {
+    const pair = pairFromWindow({ from: '2026-03-10', to: '2026-03-16' })
+    expect(pair.a).toEqual({ from: '2026-03-10', to: '2026-03-16' })
+    expect(pair.b).toEqual({ from: '2026-03-03', to: '2026-03-09' })
   })
 })
 
