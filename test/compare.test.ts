@@ -1,0 +1,199 @@
+import type { DailyRow } from '../src/types'
+import { describe, expect, it } from 'vitest'
+import {
+  compareWindows,
+  inWindow,
+  metricDelta,
+  metricsForWindow,
+  previousWindow,
+  windowLengthDays,
+} from '../src/compare'
+
+/**
+ * Motor puro do comparativo entre duas janelas (issue #300, épica #299) —
+ * métricas por janela, deltas A×B com semântica de zero, decomposição por
+ * autor/repo e a janela anterior equivalente.
+ */
+
+/** linha rápida: dia + autor + repo + contagens (scope omitido = prod) */
+function row(partial: Partial<DailyRow> & Pick<DailyRow, 'day'>): DailyRow {
+  return {
+    repo: 'api',
+    author: 'Ana',
+    commits: 1,
+    additions: 0,
+    deletions: 0,
+    weekend: 0,
+    night: 0,
+    ...partial,
+  }
+}
+
+describe('windowLengthDays', () => {
+  it('conta as duas pontas (inclusivo)', () => {
+    expect(windowLengthDays({ from: '2026-01-01', to: '2026-01-01' })).toBe(1)
+    expect(windowLengthDays({ from: '2026-01-01', to: '2026-01-31' })).toBe(31)
+    expect(windowLengthDays({ from: '2026-02-01', to: '2026-03-01' })).toBe(29) // 2026 não bissexto
+  })
+
+  it('janela invertida ou formato inválido devolve 0', () => {
+    expect(windowLengthDays({ from: '2026-01-31', to: '2026-01-01' })).toBe(0)
+    expect(windowLengthDays({ from: '31-01-2026', to: '2026-01-31' })).toBe(0)
+    expect(windowLengthDays({ from: '2026-01-01', to: '2026-13-01' })).toBe(0)
+  })
+})
+
+describe('previousWindow', () => {
+  it('mesma extensão, terminando no dia anterior ao início', () => {
+    expect(previousWindow({ from: '2026-03-10', to: '2026-03-16' }))
+      .toEqual({ from: '2026-03-03', to: '2026-03-09' })
+  })
+
+  it('atravessa virada de mês/ano com aritmética de dia', () => {
+    expect(previousWindow({ from: '2026-01-01', to: '2026-01-31' }))
+      .toEqual({ from: '2025-12-01', to: '2025-12-31' })
+    expect(previousWindow({ from: '2026-03-01', to: '2026-03-01' }))
+      .toEqual({ from: '2026-02-28', to: '2026-02-28' })
+  })
+
+  it('janela inválida devolve ela mesma', () => {
+    expect(previousWindow({ from: '2026-01-10', to: '2026-01-01' }))
+      .toEqual({ from: '2026-01-10', to: '2026-01-01' })
+  })
+})
+
+describe('inWindow', () => {
+  it('é inclusivo nas duas pontas e rejeita dia fora do formato', () => {
+    const w = { from: '2026-01-10', to: '2026-01-12' }
+    expect(inWindow('2026-01-10', w)).toBe(true)
+    expect(inWindow('2026-01-12', w)).toBe(true)
+    expect(inWindow('2026-01-09', w)).toBe(false)
+    expect(inWindow('2026-01-13', w)).toBe(false)
+    expect(inWindow('10-01-2026', w)).toBe(false)
+  })
+})
+
+describe('metricDelta', () => {
+  it('pct é delta ÷ B — negativo quando cai', () => {
+    expect(metricDelta(8, 10)).toEqual({ a: 8, b: 10, delta: -2, pct: -0.2 })
+  })
+
+  it('nunca divide por B = 0 — pct null mesmo com A > 0', () => {
+    expect(metricDelta(5, 0)).toEqual({ a: 5, b: 0, delta: 5, pct: null })
+    expect(metricDelta(0, 0)).toEqual({ a: 0, b: 0, delta: 0, pct: null })
+  })
+})
+
+describe('metricsForWindow', () => {
+  it('soma contagens e conta dias/autores/repos distintos', () => {
+    const rows = [
+      row({ day: '2026-01-01', commits: 2, additions: 10, deletions: 3, weekend: 2, night: 1 }),
+      row({ day: '2026-01-01', repo: 'web', author: 'Beto', commits: 1 }),
+      row({ day: '2026-01-02', author: 'Ana', commits: 3, night: 3 }),
+    ]
+    const m = metricsForWindow(rows, { from: '2026-01-01', to: '2026-01-31' })
+    expect(m.commits).toBe(6)
+    expect(m.additions).toBe(10)
+    expect(m.deletions).toBe(3)
+    expect(m.weekend).toBe(2)
+    expect(m.night).toBe(4)
+    expect(m.activeDays).toBe(2) // 01-01 e 01-02
+    expect(m.authors).toBe(2)
+    expect(m.repos).toBe(2)
+    expect(m.commitsPerActiveDay).toBe(3) // 6 commits em 2 dias
+  })
+
+  it('linhas fora da janela ficam de fora; sem dados as métricas zeram', () => {
+    const rows = [row({ day: '2025-12-31', commits: 9 }), row({ day: '2026-02-01', commits: 9 })]
+    const m = metricsForWindow(rows, { from: '2026-01-01', to: '2026-01-31' })
+    expect(m).toEqual({
+      commits: 0,
+      additions: 0,
+      deletions: 0,
+      activeDays: 0,
+      authors: 0,
+      repos: 0,
+      weekend: 0,
+      night: 0,
+      commitsPerActiveDay: 0,
+    })
+  })
+
+  it('o predicado de seleção filtra as linhas (repo/autor/escopo)', () => {
+    const rows = [
+      row({ day: '2026-01-01', repo: 'api', commits: 2 }),
+      row({ day: '2026-01-02', repo: 'web', commits: 5 }),
+    ]
+    const m = metricsForWindow(rows, { from: '2026-01-01', to: '2026-01-31' }, r => r.repo === 'api')
+    expect(m.commits).toBe(2)
+    expect(m.repos).toBe(1)
+  })
+})
+
+describe('compareWindows', () => {
+  const rows = [
+    // janela A (mar): Ana 4, Beto 2
+    row({ day: '2026-03-01', author: 'Ana', commits: 3, additions: 30 }),
+    row({ day: '2026-03-10', author: 'Ana', commits: 1 }),
+    row({ day: '2026-03-10', author: 'Beto', repo: 'web', commits: 2 }),
+    // janela B (fev): Ana 2
+    row({ day: '2026-02-10', author: 'Ana', commits: 2, deletions: 7 }),
+    // fora das janelas
+    row({ day: '2026-01-01', author: 'Ana', commits: 99 }),
+  ]
+  const a = { from: '2026-03-01', to: '2026-03-31' }
+  const b = { from: '2026-02-01', to: '2026-02-28' }
+
+  it('devolve métricas dos dois lados e deltas coerentes', () => {
+    const r = compareWindows(rows, a, b)
+    expect(r.a.commits).toBe(6)
+    expect(r.b.commits).toBe(2)
+    expect(r.deltas.commits).toEqual({ a: 6, b: 2, delta: 4, pct: 2 })
+    expect(r.deltas.additions).toEqual({ a: 30, b: 0, delta: 30, pct: null }) // B = 0
+    expect(r.deltas.deletions).toEqual({ a: 0, b: 7, delta: -7, pct: -1 })
+    expect(r.deltas.activeDays).toEqual({ a: 2, b: 1, delta: 1, pct: 1 })
+  })
+
+  it('janelas sobrepostas contam nas duas (decisão documentada)', () => {
+    const overlap = [row({ day: '2026-03-10', commits: 4 })]
+    const r = compareWindows(
+      overlap,
+      { from: '2026-03-01', to: '2026-03-31' },
+      { from: '2026-03-10', to: '2026-04-10' },
+    )
+    expect(r.a.commits).toBe(4)
+    expect(r.b.commits).toBe(4)
+  })
+
+  it('por autor: entidade de um lado só zera o outro; ordenação por evolução', () => {
+    const r = compareWindows(rows, a, b)
+    // Beto aparece só em A (delta +2), Ana evolui +2 (4−2) — desempate pelo nome
+    expect(r.byAuthor.map(e => e.key)).toEqual(['Ana', 'Beto'])
+    const ana = r.byAuthor[0]
+    expect(ana.commits).toEqual({ a: 4, b: 2, delta: 2, pct: 1 })
+    expect(ana.activeDays).toEqual({ a: 2, b: 1, delta: 1, pct: 1 })
+    const beto = r.byAuthor[1]
+    expect(beto.commits).toEqual({ a: 2, b: 0, delta: 2, pct: null })
+  })
+
+  it('por repo: mesma lógica, chaves por repo', () => {
+    const r = compareWindows(rows, a, b)
+    expect(r.byRepo.map(e => e.key)).toEqual(['api', 'web'])
+    expect(r.byRepo[1].commits).toEqual({ a: 2, b: 0, delta: 2, pct: null })
+  })
+
+  it('o predicado vale para as duas janelas e para as decomposições', () => {
+    const r = compareWindows(rows, a, b, x => x.repo === 'api')
+    expect(r.a.commits).toBe(4) // web excluída
+    expect(r.byRepo.map(e => e.key)).toEqual(['api'])
+    expect(r.byAuthor.map(e => e.key)).toEqual(['Ana'])
+  })
+
+  it('sem linhas tudo zera e os deltas também', () => {
+    const r = compareWindows([], a, b)
+    expect(r.a.commits).toBe(0)
+    expect(r.deltas.commits).toEqual({ a: 0, b: 0, delta: 0, pct: null })
+    expect(r.byAuthor).toEqual([])
+    expect(r.byRepo).toEqual([])
+  })
+})
