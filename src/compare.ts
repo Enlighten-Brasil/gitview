@@ -85,7 +85,7 @@ function parseDay(day: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day))
     return null
   const d = new Date(`${day}T00:00:00Z`)
-  return Number.isNaN(d.getTime()) ? null : d
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day ? null : d
 }
 
 /** "YYYY-MM-DD" de uma Date UTC */

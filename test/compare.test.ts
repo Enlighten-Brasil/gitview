@@ -34,12 +34,14 @@ describe('windowLengthDays', () => {
     expect(windowLengthDays({ from: '2026-01-01', to: '2026-01-01' })).toBe(1)
     expect(windowLengthDays({ from: '2026-01-01', to: '2026-01-31' })).toBe(31)
     expect(windowLengthDays({ from: '2026-02-01', to: '2026-03-01' })).toBe(29) // 2026 não bissexto
+    expect(windowLengthDays({ from: '2024-02-01', to: '2024-03-01' })).toBe(30)
   })
 
   it('janela invertida ou formato inválido devolve 0', () => {
     expect(windowLengthDays({ from: '2026-01-31', to: '2026-01-01' })).toBe(0)
     expect(windowLengthDays({ from: '31-01-2026', to: '2026-01-31' })).toBe(0)
     expect(windowLengthDays({ from: '2026-01-01', to: '2026-13-01' })).toBe(0)
+    expect(windowLengthDays({ from: '2026-02-31', to: '2026-02-31' })).toBe(0)
   })
 })
 
@@ -59,6 +61,8 @@ describe('previousWindow', () => {
   it('janela inválida devolve ela mesma', () => {
     expect(previousWindow({ from: '2026-01-10', to: '2026-01-01' }))
       .toEqual({ from: '2026-01-10', to: '2026-01-01' })
+    expect(previousWindow({ from: '2026-02-31', to: '2026-02-31' }))
+      .toEqual({ from: '2026-02-31', to: '2026-02-31' })
   })
 })
 
