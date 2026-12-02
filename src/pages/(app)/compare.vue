@@ -13,7 +13,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { compareWindows, lastNDaysWindow, pairFromWindow } from '@/compare'
 import CompareCards from '@/components/compare/CompareCards.vue'
+import CompareDevBars from '@/components/compare/CompareDevBars.vue'
 import CompareTable from '@/components/compare/CompareTable.vue'
+import CompareTimelineChart from '@/components/compare/CompareTimelineChart.vue'
 import CompareWindowBar from '@/components/compare/CompareWindowBar.vue'
 import { authorSelected, daily, filters, isBot, isCustomRange, loadDaily, repoSelected, scopeMatches } from '@/data'
 import { cutoff } from '@/filters-core'
@@ -80,6 +82,10 @@ const result = computed(() =>
     <template v-else-if="result">
       <section id="resumo">
         <CompareCards :a="result.a" :b="result.b" />
+      </section>
+      <section id="graficos" class="flex flex-col gap-4">
+        <CompareTimelineChart :rows="daily" :a="a" :b="b" :pred="pred" />
+        <CompareDevBars :rows="result.byAuthor" />
       </section>
       <section id="pessoas">
         <CompareTable

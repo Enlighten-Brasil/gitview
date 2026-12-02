@@ -37,8 +37,10 @@ describe('página /compare — contrato', () => {
     expect(page).toContain('t(\'compare.noDaily\')')
   })
 
-  it('renderiza cards e as tabelas de evolução por dev/repo', () => {
+  it('renderiza cards, gráficos e as tabelas de evolução por dev/repo', () => {
     expect(page).toContain('<CompareCards')
+    expect(page).toContain('<CompareTimelineChart')
+    expect(page).toContain('<CompareDevBars')
     expect(page).toContain('result.byAuthor')
     expect(page).toContain('result.byRepo')
   })

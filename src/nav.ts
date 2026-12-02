@@ -47,6 +47,7 @@ export const NAV_SECTIONS: NavSection[] = [
     to: '/compare',
     subs: [
       { label: 'nav.subs.compare.resumo', icon: 'i-lucide-scale', hash: 'resumo' },
+      { label: 'nav.subs.compare.graficos', icon: 'i-lucide-chart-line', hash: 'graficos' },
       { label: 'nav.subs.compare.pessoas', icon: 'i-lucide-users', hash: 'pessoas' },
       { label: 'nav.subs.compare.repos', icon: 'i-lucide-folder', hash: 'repos' },
     ],

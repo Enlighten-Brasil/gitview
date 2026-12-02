@@ -62,7 +62,9 @@ const cards = computed(() => METRICS.map(m => ({
   label: t(m.label),
   icon: m.icon,
   delta: cardDelta({ a: props.a[m.key], b: props.b[m.key], delta: props.a[m.key] - props.b[m.key], pct: props.b[m.key] !== 0 ? (props.a[m.key] - props.b[m.key]) / props.b[m.key] : null }, m.judge),
-  semB: props.b[m.key] === 0 && props.a[m.key] > 0,
+  // B sem contagem: nota inline no label (padrão StatCard `sub`) — o badge
+  // flutuante no canto destoava do grid (issue #301, review de layout)
+  sub: props.b[m.key] === 0 && props.a[m.key] > 0 ? t('compare.new') : undefined,
 })))
 </script>
 
@@ -72,10 +74,15 @@ const cards = computed(() => METRICS.map(m => ({
       {{ t('compare.cardsTitle') }}
     </div>
     <div class="cards-grid">
-      <div v-for="c in cards" :key="c.key" class="relative">
-        <StatCard :value="c.value" :label="c.label" :icon="c.icon" :delta="c.delta" />
-        <span v-if="c.semB" class="absolute top-2 right-2 text-xs text-dimmed">{{ t('compare.new') }}</span>
-      </div>
+      <StatCard
+        v-for="c in cards"
+        :key="c.key"
+        :value="c.value"
+        :label="c.label"
+        :icon="c.icon"
+        :sub="c.sub"
+        :delta="c.delta"
+      />
     </div>
     <p class="text-xs text-dimmed mt-2">
       {{ t('compare.cardsNote') }}

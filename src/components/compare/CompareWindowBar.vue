@@ -84,7 +84,10 @@ const sizes = computed(() => ({ a: windowLengthDays(a.value), b: windowLengthDay
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-end gap-4">
+    <!-- dois blocos em colunas iguais: A e B alinhados no topo (mesma altura
+         de label e de controles) — o flex-wrap antigo empilhava os blocos com
+         larguras diferentes e a barra ficava desalinhada (review de layout) -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3">
       <div v-for="side in (['a', 'b'] as const)" :key="side" class="flex flex-col gap-1.5">
         <span class="filter-label">{{ side === 'a' ? t('compare.windowA') : t('compare.windowB') }}</span>
         <div class="flex flex-wrap items-center gap-1.5">
