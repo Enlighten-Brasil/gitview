@@ -21,5 +21,9 @@ overrides:
   katex: ^0.18.2
 
 allowBuilds:
+  # core-js: postinstall só imprime banner de doação — revisado e NEGADO
+  # (menor privilégio); sem entrada explícita o pnpm 11 do CI trata o build
+  # como não-revisado e o install falha com ERR_PNPM_IGNORED_BUILDS (#306)
+  core-js: false
   esbuild: true
   vue-demi: true
