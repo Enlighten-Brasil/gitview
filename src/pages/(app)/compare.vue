@@ -9,10 +9,13 @@
  */
 import type { CompareWindow } from '@/compare'
 import type { DailyRow, PullRequest } from '@/types'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { compareWindows, lastNDaysWindow, pairFromWindow, todayYmd } from '@/compare'
 import { compareFlow } from '@/compareFlow'
+import { compareQueryForStorage, compareQueryOf } from '@/compareQuery'
+import { buildCompareReport } from '@/compareReport'
 import CompareCards from '@/components/compare/CompareCards.vue'
 import CompareDevBars from '@/components/compare/CompareDevBars.vue'
 import CompareFlowCards from '@/components/compare/CompareFlowCards.vue'
@@ -20,6 +23,8 @@ import CompareTable from '@/components/compare/CompareTable.vue'
 import CompareTimelineChart from '@/components/compare/CompareTimelineChart.vue'
 import CompareTypesChart from '@/components/compare/CompareTypesChart.vue'
 import CompareWindowBar from '@/components/compare/CompareWindowBar.vue'
+import { useMarkdownExport } from '@/composables/useMarkdownExport'
+import { usePdfExport } from '@/composables/usePdfExport'
 import { authorSelected, daily, dailyLoading, dailyNetworkError, dailyServerError, filters, isBot, isCustomRange, loadDaily, repoSelected, scopeMatches, stats } from '@/data'
 import { cutoff } from '@/filters-core'
 import { ghIsBot, ghName, github } from '@/github'
@@ -53,9 +58,24 @@ function anchorWindow(): CompareWindow {
   return lastNDaysWindow(30, today)
 }
 
-const initial = pairFromWindow(anchorWindow())
+const route = useRoute()
+const router = useRouter()
+
+// janelas da URL (vocabulário próprio aFrom/aTo/bFrom/bTo, issue #303) ou o
+// default do período do dashboard — o par viaja completo ou não viaja
+const fromUrl = compareQueryOf(route.query as Record<string, unknown>)
+const initial = fromUrl ?? pairFromWindow(anchorWindow())
 const a = ref<CompareWindow>(initial.a)
 const b = ref<CompareWindow>(initial.b)
+
+// troca de janela → query reproduzível (demais params — filtros — preservados);
+// imediato: o link da barra de endereço SEMPRE reflete as janelas atuais
+watch([a, b], () => {
+  void router.replace({
+    query: { ...route.query, ...compareQueryForStorage({ a: a.value, b: b.value }) },
+    hash: route.hash,
+  })
+}, { immediate: true })
 
 // predicado único de seleção (repo/autor/bots/escopo) — o mesmo do dashboard;
 // o motor de comparação não conhece filtros (issue #300)
@@ -79,11 +99,100 @@ const flow = computed(() => {
   const tags = releases.value.repos.flatMap(r => r.tags)
   return compareFlow(github.value.prs, tags, stats.value?.monthlyTypes ?? [], a.value, b.value, prPred, ghIsBot)
 })
+
+// ---------------------------------------------------------------------------
+// exportação (issue #303) — o MESMO markdown sai no clipboard/.md e no PDF
+// nativo (composables compartilhadas com /reports e o resumo semanal)
+// ---------------------------------------------------------------------------
+const report = computed(() => {
+  if (!result.value)
+    return null
+  return buildCompareReport({
+    a: a.value,
+    b: b.value,
+    result: result.value,
+    flow: flow.value,
+    labels: {
+      title: t('nav.sections.compare'),
+      windows: t('compare.report.windows'),
+      windowA: t('compare.windowA'),
+      windowB: t('compare.windowB'),
+      metrics: t('compare.cardsTitle'),
+      flow: t('compare.flow.title'),
+      authors: t('compare.table.authors'),
+      repos: t('compare.table.repos'),
+      metric: {
+        commits: t('compare.metric.commits'),
+        additions: t('compare.metric.linesPlus'),
+        deletions: t('compare.metric.linesMinus'),
+        activeDays: t('compare.metric.activeDays'),
+        commitsPerActiveDay: t('compare.metric.commitsPerDay'),
+        authors: t('compare.metric.devs'),
+        repos: t('compare.metric.repos'),
+        weekendShare: t('compare.metric.weekend'),
+        nightShare: t('compare.metric.night'),
+      },
+      prMerged: t('compare.pr.merged'),
+      prOpened: t('compare.pr.opened'),
+      prCycle: t('compare.pr.cycle'),
+      prReviews: t('compare.pr.reviews'),
+      prNoReview: t('compare.pr.noReview'),
+      releaseCount: t('compare.release.count'),
+      releaseCadence: t('compare.release.cadence'),
+      entityDev: t('compare.table.dev'),
+      entityRepo: t('compare.table.repo'),
+      colMetric: t('compare.report.colMetric'),
+      colA: t('compare.table.a'),
+      colB: t('compare.table.b'),
+      colDelta: t('compare.table.delta'),
+      colPct: t('compare.table.pct'),
+      newLabel: t('compare.new'),
+      caveatPr: t('compare.pr.caveat'),
+      caveatTypes: t('compare.types.caveat'),
+    },
+  })
+})
+
+const { copied, hasCopyPath, copy, download } = useMarkdownExport('comparativo')
+const { exporting, exportPdf } = usePdfExport()
+
+function fileSlug(title: string): string {
+  return title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+function onCopy() {
+  if (report.value)
+    copy(report.value.markdown)
+}
+function onDownload() {
+  if (report.value)
+    download(report.value.markdown, `${fileSlug(report.value.title)}.md`)
+}
+function onPdf() {
+  if (report.value)
+    void exportPdf(report.value.markdown, { title: report.value.title, filename: `${fileSlug(report.value.title)}.pdf` })
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <CompareWindowBar v-model:a="a" v-model:b="b" />
+    <div v-if="report" class="flex flex-wrap items-center gap-1.5">
+      <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-copy" :disabled="!hasCopyPath" @click="onCopy">
+        {{ copied ? t('compare.export.copied') : t('compare.export.copy') }}
+      </UButton>
+      <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-file-down" @click="onDownload">
+        {{ t('compare.export.download') }}
+      </UButton>
+      <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-file-text" :loading="exporting" @click="onPdf">
+        {{ t('compare.export.pdf') }}
+      </UButton>
+    </div>
     <!-- loading durante o download; erro de rede/servidor oferece retry;
          "recolete" fica restrito à ausência do arquivo -->
     <UAlert

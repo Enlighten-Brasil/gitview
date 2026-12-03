@@ -133,6 +133,15 @@ function buildUrl(scope: FilterScope): string {
     q.set('bots', '1')
   if (filters.workScope !== 'all')
     q.set('scope', filters.workScope)
+  // vocabulário de página (issue #303): parâmetros como aFrom/aTo/bFrom/bTo
+  // do /compare não são filtros, mas viajam PRESERVADOS nas regravações — o
+  // buildUrl monta a query do zero e derrubaria o estado próprio da página.
+  // Só entram quando já existem (default da página não pisa na URL limpa).
+  for (const p of ['aFrom', 'aTo', 'bFrom', 'bTo']) {
+    const v = new URLSearchParams(location.search).get(p)
+    if (v)
+      q.set(p, v)
+  }
   const s = q.toString()
   // preserva a âncora atual: as regravações (watcher de filtros e afterEach)
   // não descartam o fragmento (#221)

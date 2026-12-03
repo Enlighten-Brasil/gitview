@@ -45,6 +45,13 @@ describe('página /compare — contrato', () => {
     expect(page).toContain('loadDaily(true)')
   })
 
+  it('janelas viajam na URL (aFrom/aTo/bFrom/bTo) e a exportação sai do mesmo markdown', () => {
+    expect(page).toContain('compareQueryOf(')
+    expect(page).toContain('compareQueryForStorage(')
+    expect(page).toContain('buildCompareReport(')
+    expect(page).toContain('exportPdf(report.value.markdown')
+  })
+
   it('renderiza cards, gráficos e as tabelas de evolução por dev/repo', () => {
     expect(page).toContain('<CompareCards')
     expect(page).toContain('<CompareTimelineChart')
