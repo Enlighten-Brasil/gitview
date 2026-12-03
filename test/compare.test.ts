@@ -5,11 +5,26 @@ import {
   inWindow,
   lastNDaysWindow,
   metricDelta,
+
   metricsForWindow,
+
+  monthToDateWindow,
+
   pairFromWindow,
+
+  presetPair,
+
+  previousCalendarMonthWindow,
+
+  previousCalendarQuarterWindow,
+
   previousWindow,
+
+  quarterToDateWindow,
+  samePeriodLastYearWindow,
   todayYmd,
   windowLengthDays,
+  ytdWindow,
 } from '../src/compare'
 
 /**
@@ -150,6 +165,8 @@ describe('metricsForWindow', () => {
       weekend: 0,
       night: 0,
       commitsPerActiveDay: 0,
+      weekendShare: 0,
+      nightShare: 0,
     })
   })
 
@@ -161,6 +178,99 @@ describe('metricsForWindow', () => {
     const m = metricsForWindow(rows, { from: '2026-01-01', to: '2026-01-31' }, r => r.repo === 'api')
     expect(m.commits).toBe(2)
     expect(m.repos).toBe(1)
+  })
+})
+
+describe('taxas de off-hours (issue #301)', () => {
+  it('weekend/night viram taxa sobre commits — e zeram sem commits', () => {
+    const rows = [
+      row({ day: '2026-03-01', commits: 4, weekend: 1, night: 2 }),
+      row({ day: '2026-03-02', commits: 4 }),
+    ]
+    const m = metricsForWindow(rows, { from: '2026-03-01', to: '2026-03-31' })
+    expect(m.weekend).toBe(1)
+    expect(m.night).toBe(2)
+    expect(m.weekendShare).toBe(0.125) // 1 ÷ 8
+    expect(m.nightShare).toBe(0.25) // 2 ÷ 8
+    const empty = metricsForWindow([], { from: '2026-03-01', to: '2026-03-31' })
+    expect(empty.weekendShare).toBe(0) // sem commits a taxa é 0, nunca NaN
+    expect(empty.nightShare).toBe(0)
+  })
+})
+
+describe('predicados de seleção (aceitação da #300)', () => {
+  const rows = [
+    row({ day: '2026-03-01', author: 'Ana', repo: 'api', commits: 2 }),
+    row({ day: '2026-03-01', author: 'Beto', repo: 'web', commits: 3, scope: 'integration' }),
+  ]
+
+  it('filtra por autor', () => {
+    const r = compareWindows(rows, { from: '2026-03-01', to: '2026-03-31' }, { from: '2026-02-01', to: '2026-02-28' }, x => x.author === 'Ana')
+    expect(r.a.commits).toBe(2)
+    expect(r.byAuthor.map(e => e.key)).toEqual(['Ana'])
+  })
+
+  it('filtra bots (predicado injetado com o mesmo formato do dashboard)', () => {
+    const bots = new Set(['Beto'])
+    const r = compareWindows(rows, { from: '2026-03-01', to: '2026-03-31' }, { from: '2026-02-01', to: '2026-02-28' }, x => !bots.has(x.author))
+    expect(r.a.commits).toBe(2)
+    expect(r.a.authors).toBe(1)
+  })
+
+  it('filtra escopo de ref (codificação omit-prod: sem scope = prod)', () => {
+    const prod = compareWindows(rows, { from: '2026-03-01', to: '2026-03-31' }, { from: '2026-02-01', to: '2026-02-28' }, x => x.scope === undefined)
+    const progress = compareWindows(rows, { from: '2026-03-01', to: '2026-03-31' }, { from: '2026-02-01', to: '2026-02-28' }, x => x.scope !== undefined)
+    expect(prod.a.commits).toBe(2)
+    expect(progress.a.commits).toBe(3)
+  })
+
+  it('dias ativos deduplicam por dia canônico, sem deslocamento por fuso', () => {
+    // três linhas no MESMO dia canônico (repos/autores diferentes) = 1 dia ativo
+    const same = [
+      row({ day: '2026-03-01', author: 'Ana', repo: 'api', commits: 1 }),
+      row({ day: '2026-03-01', author: 'Beto', repo: 'api', commits: 1 }),
+      row({ day: '2026-03-01', author: 'Ana', repo: 'web', commits: 1 }),
+    ]
+    const m = metricsForWindow(same, { from: '2026-03-01', to: '2026-03-01' })
+    expect(m.activeDays).toBe(1)
+    expect(m.commits).toBe(3)
+    expect(m.commitsPerActiveDay).toBe(3)
+  })
+
+  it('janelas idênticas (A=B) zeram todos os deltas', () => {
+    const w = { from: '2026-03-01', to: '2026-03-31' }
+    const r = compareWindows(rows, w, w)
+    for (const d of Object.values(r.deltas)) {
+      expect(d.delta).toBe(0)
+      // pct de métrica com B = 0 continua null por contrato (nunca divide por zero)
+      expect(d.pct ?? 0).toBe(0)
+    }
+  })
+})
+
+describe('presets de calendário (issue #301 — mês/trimestre/ano)', () => {
+  it('mês atual × mês anterior bate com o mês calendário — fev/2024 bissexto inteiro', () => {
+    const pair = presetPair('month', '2024-03-31')
+    expect(pair.a).toEqual({ from: '2024-03-01', to: '2024-03-31' })
+    expect(pair.b).toEqual({ from: '2024-02-01', to: '2024-02-29' }) // 29 dias
+  })
+
+  it('janeiro recua pra dezembro do ano anterior (virada de ano)', () => {
+    expect(previousCalendarMonthWindow('2026-01-15')).toEqual({ from: '2025-12-01', to: '2025-12-31' })
+    expect(monthToDateWindow('2026-01-15')).toEqual({ from: '2026-01-01', to: '2026-01-15' })
+  })
+
+  it('trimestre × trimestre anterior com virada de ano (Q1 → Q4)', () => {
+    expect(quarterToDateWindow('2026-02-10')).toEqual({ from: '2026-01-01', to: '2026-02-10' })
+    expect(previousCalendarQuarterWindow('2026-02-10')).toEqual({ from: '2025-10-01', to: '2025-12-31' })
+    expect(previousCalendarQuarterWindow('2026-05-10')).toEqual({ from: '2026-01-01', to: '2026-03-31' })
+  })
+
+  it('ano × mesmo período do ano passado — 29/fev clampa pro fim de fevereiro', () => {
+    expect(ytdWindow('2026-06-15')).toEqual({ from: '2026-01-01', to: '2026-06-15' })
+    expect(samePeriodLastYearWindow('2026-06-15')).toEqual({ from: '2025-01-01', to: '2025-06-15' })
+    expect(samePeriodLastYearWindow('2028-02-29')).toEqual({ from: '2027-01-01', to: '2027-02-28' })
+    expect(samePeriodLastYearWindow('2025-02-28')).toEqual({ from: '2024-01-01', to: '2024-02-28' })
   })
 })
 

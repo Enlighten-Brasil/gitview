@@ -17,7 +17,7 @@ import CompareDevBars from '@/components/compare/CompareDevBars.vue'
 import CompareTable from '@/components/compare/CompareTable.vue'
 import CompareTimelineChart from '@/components/compare/CompareTimelineChart.vue'
 import CompareWindowBar from '@/components/compare/CompareWindowBar.vue'
-import { authorSelected, daily, filters, isBot, isCustomRange, loadDaily, repoSelected, scopeMatches } from '@/data'
+import { authorSelected, daily, dailyLoading, dailyNetworkError, dailyServerError, filters, isBot, isCustomRange, loadDaily, repoSelected, scopeMatches } from '@/data'
 import { cutoff } from '@/filters-core'
 
 definePage({
@@ -66,8 +66,31 @@ const result = computed(() =>
 <template>
   <div class="flex flex-col gap-4">
     <CompareWindowBar v-model:a="a" v-model:b="b" />
+    <!-- estados do daily.json (revisão do #305): loading enquanto baixa;
+         erro de rede/servidor com retry; "recolete" SÓ para arquivo ausente -->
     <UAlert
-      v-if="!daily"
+      v-if="!daily && dailyLoading"
+      color="neutral"
+      variant="subtle"
+      icon="i-lucide-loader-circle"
+      :title="t('compare.loading')"
+    />
+    <div v-else-if="!daily && (dailyNetworkError || dailyServerError)" class="flex flex-col gap-2">
+      <UAlert
+        color="error"
+        variant="subtle"
+        icon="i-lucide-wifi-off"
+        :title="t('compare.loadErrorTitle')"
+        :description="t('compare.loadError')"
+      />
+      <div>
+        <UButton size="xs" color="error" variant="soft" icon="i-lucide-refresh-cw" @click="loadDaily(true)">
+          {{ t('compare.retry') }}
+        </UButton>
+      </div>
+    </div>
+    <UAlert
+      v-else-if="!daily"
       color="warning"
       variant="subtle"
       icon="i-lucide-database-zap"

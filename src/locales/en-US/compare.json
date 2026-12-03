@@ -1,10 +1,10 @@
 {
   "compare.windowA": "A · base",
   "compare.windowB": "B · compared",
-  "compare.preset.d30": "30 days",
-  "compare.preset.month": "Current month",
-  "compare.preset.d90": "90 days",
-  "compare.preset.ytd": "Year to date",
+  "compare.preset.d30": "30 days × previous 30 days",
+  "compare.preset.month": "Month × previous month",
+  "compare.preset.quarter": "Quarter × previous quarter",
+  "compare.preset.ytd": "Year × same period last year",
   "compare.usePrevious": "B = previous window",
   "compare.uneven": "Windows of different lengths (A: {a} days · B: {b} days) — totals are not normalized.",
   "compare.cardsTitle": "Summary · A × B",
@@ -34,6 +34,10 @@
   "compare.chart.timeline": "Daily series A × B (aligned by relative day)",
   "compare.invalidWindow": "Invalid window {side} — start is after end.",
   "compare.empty": "No data for the current filters.",
+  "compare.loading": "Loading data…",
+  "compare.loadErrorTitle": "Failed to load data",
+  "compare.loadError": "Could not load daily.json (network or server). Try again — recollecting is only needed when the file is missing.",
+  "compare.retry": "Try again",
   "compare.noDailyTitle": "Not enough data",
   "compare.noDaily": "The comparison uses daily.json (day-precise history) — recollect the data to generate it."
 }

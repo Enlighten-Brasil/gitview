@@ -42,6 +42,10 @@ export interface WindowMetrics {
   night: number
   /** commits ÷ dias ativos (0 sem dias ativos) */
   commitsPerActiveDay: number
+  /** weekend ÷ commits (0 sem commits) — a #301 compara TAXAS, não contagens */
+  weekendShare: number
+  /** night ÷ commits (0 sem commits) */
+  nightShare: number
 }
 
 export type MetricKey = keyof WindowMetrics
@@ -118,7 +122,9 @@ export function windowLengthDays(w: CompareWindow): number {
 
 /**
  * janela anterior equivalente — mesma extensão em dias, terminando no dia
- * anterior ao início de `w` (generaliza o previousTotals dos cards). Janela
+ * anterior ao início de `w`. Generaliza uma janela anterior de N dias; NÃO é
+ * o deslocamento por meses de calendário do previousTotals (para pares de
+ * calendário — mês/trimestre/ano — use os helpers de preset abaixo). Janela
  * vazia/inválida devolve ela mesma.
  */
 export function previousWindow(w: CompareWindow): CompareWindow {
@@ -177,6 +183,8 @@ export function metricsForWindow(
     weekend,
     night,
     commitsPerActiveDay: days.size > 0 ? commits / days.size : 0,
+    weekendShare: commits > 0 ? weekend / commits : 0,
+    nightShare: commits > 0 ? night / commits : 0,
   }
 }
 
@@ -246,6 +254,86 @@ export function lastNDaysWindow(n: number, today: string): CompareWindow {
 /** par A/B com B = janela anterior equivalente de A (default do comparativo) */
 export function pairFromWindow(a: CompareWindow): { a: CompareWindow, b: CompareWindow } {
   return { a: { ...a }, b: previousWindow(a) }
+}
+
+/**
+ * Pares de preset do comparativo (issue #301) — recortes de CALENDÁRIO, não
+ * janelas de N dias: "mês × mês anterior" tem que bater com fevereiro inteiro
+ * (revisão do #305: previousWindow de 30 dias não é "mês anterior"). Todas as
+ * funções recebem `today` (YYYY-MM-DD) e usam aritmética UTC dos componentes.
+ */
+
+/** "YYYY-MM-DD" dos componentes UTC (sem round-trip por fuso) */
+function ymdOf(y: number, m: number, d: number): string {
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+
+/** último dia do mês `m` (1-12) do ano `y` — bissexto incluso (Date.UTC day 0) */
+function lastDayOfMonth(y: number, m: number): number {
+  return new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+
+/** mês corrente até hoje (01/mês .. hoje) */
+export function monthToDateWindow(today: string): CompareWindow {
+  return { from: `${today.slice(0, 7)}-01`, to: today }
+}
+
+/** mês calendário anterior COMPLETO — janeiro recua pra dezembro do ano anterior */
+export function previousCalendarMonthWindow(today: string): CompareWindow {
+  const y = Number(today.slice(0, 4))
+  const m = Number(today.slice(5, 7))
+  const py = m === 1 ? y - 1 : y
+  const pm = m === 1 ? 12 : m - 1
+  return { from: ymdOf(py, pm, 1), to: ymdOf(py, pm, lastDayOfMonth(py, pm)) }
+}
+
+/** trimestre calendário corrente até hoje (01 do trimestre .. hoje) */
+export function quarterToDateWindow(today: string): CompareWindow {
+  const y = Number(today.slice(0, 4))
+  const m = Number(today.slice(5, 7))
+  const startMonth = Math.floor((m - 1) / 3) * 3 + 1
+  return { from: ymdOf(y, startMonth, 1), to: today }
+}
+
+/** trimestre calendário anterior COMPLETO — Q1 recua pro Q4 do ano anterior */
+export function previousCalendarQuarterWindow(today: string): CompareWindow {
+  const y = Number(today.slice(0, 4))
+  const m = Number(today.slice(5, 7))
+  const q = Math.floor((m - 1) / 3) // 0-3
+  const py = q === 0 ? y - 1 : y
+  const pq = q === 0 ? 3 : q - 1
+  const startMonth = pq * 3 + 1
+  return { from: ymdOf(py, startMonth, 1), to: ymdOf(py, startMonth + 2, lastDayOfMonth(py, startMonth + 2)) }
+}
+
+/** ano corrente até hoje (01/01 .. hoje) */
+export function ytdWindow(today: string): CompareWindow {
+  return { from: `${today.slice(0, 4)}-01-01`, to: today }
+}
+
+/**
+ * mesmo período do ano passado — 01/01 do ano anterior .. hoje menos 1 ano.
+ * 29/fev só existe em bissexto: o fim CLAMPA pro último dia válido do mês no
+ * ano-alvo (2028-02-29 → 2027-02-28), o começo é sempre 01/01.
+ */
+export function samePeriodLastYearWindow(today: string): CompareWindow {
+  const y = Number(today.slice(0, 4)) - 1
+  const m = Number(today.slice(5, 7))
+  const d = Math.min(Number(today.slice(8, 10)), lastDayOfMonth(y, m))
+  return { from: ymdOf(y, 1, 1), to: ymdOf(y, m, d) }
+}
+
+export type ComparePresetId = 'd30' | 'month' | 'quarter' | 'ytd'
+
+/** par A/B de um preset de calendário (ou do par de dias 'd30') */
+export function presetPair(id: ComparePresetId, today: string): { a: CompareWindow, b: CompareWindow } {
+  if (id === 'month')
+    return { a: monthToDateWindow(today), b: previousCalendarMonthWindow(today) }
+  if (id === 'quarter')
+    return { a: quarterToDateWindow(today), b: previousCalendarQuarterWindow(today) }
+  if (id === 'ytd')
+    return { a: ytdWindow(today), b: samePeriodLastYearWindow(today) }
+  return pairFromWindow(lastNDaysWindow(30, today))
 }
 
 /**

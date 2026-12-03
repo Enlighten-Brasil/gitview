@@ -22,8 +22,8 @@ interface MetricSpec {
   icon: string
   /** métrica de volume: subida é boa (cor no delta); linhas ficam neutras */
   judge: boolean
-  /** valor em formato compacto (linhas/commits) vs inteiro vs 1 casa decimal */
-  fmt: 'compact' | 'int' | 'decimal'
+  /** compacto (linhas/commits) · inteiro · 1 casa decimal · percentual (taxas) */
+  fmt: 'compact' | 'int' | 'decimal' | 'percent'
 }
 
 const METRICS: MetricSpec[] = [
@@ -34,8 +34,9 @@ const METRICS: MetricSpec[] = [
   { key: 'commitsPerActiveDay', label: 'compare.metric.commitsPerDay', icon: 'i-lucide-gauge', judge: true, fmt: 'decimal' },
   { key: 'authors', label: 'compare.metric.devs', icon: 'i-lucide-users', judge: true, fmt: 'int' },
   { key: 'repos', label: 'compare.metric.repos', icon: 'i-lucide-git-branch', judge: true, fmt: 'int' },
-  { key: 'weekend', label: 'compare.metric.weekend', icon: 'i-lucide-calendar-off', judge: false, fmt: 'compact' },
-  { key: 'night', label: 'compare.metric.night', icon: 'i-lucide-moon', judge: false, fmt: 'compact' },
+  // off-hours em TAXA sobre commits (issue #301) — não contagem
+  { key: 'weekendShare', label: 'compare.metric.weekend', icon: 'i-lucide-calendar-off', judge: false, fmt: 'percent' },
+  { key: 'nightShare', label: 'compare.metric.night', icon: 'i-lucide-moon', judge: false, fmt: 'percent' },
 ]
 
 function fmtValue(v: number, fmt: MetricSpec['fmt']): string {
@@ -43,6 +44,8 @@ function fmtValue(v: number, fmt: MetricSpec['fmt']): string {
     return fmtCompact(v)
   if (fmt === 'decimal')
     return v.toFixed(1)
+  if (fmt === 'percent')
+    return `${Math.round(v * 100)}%`
   return String(v)
 }
 
@@ -62,9 +65,8 @@ const cards = computed(() => METRICS.map(m => ({
   label: t(m.label),
   icon: m.icon,
   delta: cardDelta({ a: props.a[m.key], b: props.b[m.key], delta: props.a[m.key] - props.b[m.key], pct: props.b[m.key] !== 0 ? (props.a[m.key] - props.b[m.key]) / props.b[m.key] : null }, m.judge),
-  // B sem contagem: nota inline no label (padrão StatCard `sub`) — o badge
-  // flutuante no canto destoava do grid (issue #301, review de layout)
-  sub: props.b[m.key] === 0 && props.a[m.key] > 0 ? t('compare.new') : undefined,
+  // "novo" só para contagens: taxa 0 em B significa 0%, não ausência de dado
+  sub: m.fmt !== 'percent' && props.b[m.key] === 0 && props.a[m.key] > 0 ? t('compare.new') : undefined,
 })))
 </script>
 

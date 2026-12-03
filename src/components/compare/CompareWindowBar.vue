@@ -5,11 +5,11 @@
  * UCalendar (mesmo padrão do FilterBar: draft local, só range completo aplica).
  * Estado fora: a página /compare é dona das janelas; aqui só emite updates.
  */
-import type { CompareWindow } from '@/compare'
+import type { ComparePresetId, CompareWindow } from '@/compare'
 import { parseDate } from '@internationalized/date'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { lastNDaysWindow, pairFromWindow, todayYmd, windowLengthDays } from '@/compare'
+import { presetPair, previousWindow, todayYmd, windowLengthDays } from '@/compare'
 
 const a = defineModel<CompareWindow>('a', { required: true })
 const b = defineModel<CompareWindow>('b', { required: true })
@@ -17,35 +17,25 @@ const b = defineModel<CompareWindow>('b', { required: true })
 const { t, locale } = useI18n({ useScope: 'global' })
 
 type Side = 'a' | 'b'
-type PresetId = 'd30' | 'month' | 'd90' | 'ytd'
-const PRESETS: readonly PresetId[] = ['d30', 'month', 'd90', 'ytd']
-const presetKeys: Record<PresetId, string> = {
+// pares de calendário (issue #301): mês/trimestre/ano batem com o mês e o
+// trimestre inteiros — 'd90' não equivale a um trimestre (revisão do #305)
+const PRESETS: readonly ComparePresetId[] = ['d30', 'month', 'quarter', 'ytd']
+const presetKeys: Record<ComparePresetId, string> = {
   d30: 'compare.preset.d30',
   month: 'compare.preset.month',
-  d90: 'compare.preset.d90',
+  quarter: 'compare.preset.quarter',
   ytd: 'compare.preset.ytd',
 }
 
-/** janela do preset (A) — B sempre recua pra janela anterior equivalente */
-function presetWindow(id: PresetId): CompareWindow {
-  const today = todayYmd()
-  if (id === 'month') {
-    const from = `${today.slice(0, 7)}-01`
-    return { from, to: today }
-  }
-  if (id === 'ytd')
-    return { from: `${today.slice(0, 4)}-01-01`, to: today }
-  return lastNDaysWindow(id === 'd30' ? 30 : 90, today)
-}
-
-function applyPreset(id: PresetId) {
-  const pair = pairFromWindow(presetWindow(id))
+/** aplicar o par A/B do preset (calendário ou dias) */
+function applyPreset(id: ComparePresetId) {
+  const pair = presetPair(id, todayYmd())
   a.value = pair.a
   b.value = pair.b
 }
 
 function usePrevious() {
-  b.value = pairFromWindow(a.value).b
+  b.value = previousWindow(a.value)
 }
 
 /**

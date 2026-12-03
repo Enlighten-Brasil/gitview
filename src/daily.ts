@@ -26,6 +26,10 @@ const dailyLoader = defineLoader<DailyRow[]>('daily.json', {
 })
 export const daily = dailyLoader.data
 export const dailyError = dailyLoader.error
+/** falha de REDE do último load ≠ arquivo ausente (issue #237 — contrato do loader) */
+export const dailyNetworkError = dailyLoader.networkError
+/** HTTP >= 500 do servidor dos dados ≠ rede/sem-arquivo */
+export const dailyServerError = dailyLoader.serverError
 export async function loadDaily(force = false): Promise<void> {
   dailyRequests++
   dailyLoading.value = true

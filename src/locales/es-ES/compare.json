@@ -1,10 +1,10 @@
 {
   "compare.windowA": "A · base",
   "compare.windowB": "B · comparado",
-  "compare.preset.d30": "30 días",
-  "compare.preset.month": "Mes actual",
-  "compare.preset.d90": "90 días",
-  "compare.preset.ytd": "Año hasta hoy",
+  "compare.preset.d30": "30 días × 30 días anteriores",
+  "compare.preset.month": "Mes × mes anterior",
+  "compare.preset.quarter": "Trimestre × trimestre anterior",
+  "compare.preset.ytd": "Año × mismo período del año pasado",
   "compare.usePrevious": "B = ventana anterior",
   "compare.uneven": "Ventanas de tamaños diferentes (A: {a} días · B: {b} días) — los totales no se normalizan.",
   "compare.cardsTitle": "Resumen · A × B",
@@ -34,6 +34,10 @@
   "compare.chart.timeline": "Serie diaria A × B (alineada por día relativo)",
   "compare.invalidWindow": "Ventana {side} inválida — el inicio está después del fin.",
   "compare.empty": "Sin datos en los filtros actuales.",
+  "compare.loading": "Cargando datos…",
+  "compare.loadErrorTitle": "Error al cargar los datos",
+  "compare.loadError": "No se pudo cargar daily.json (red o servidor). Intente de nuevo — volver a recolectar solo es necesario cuando el archivo no existe.",
+  "compare.retry": "Intentar de nuevo",
   "compare.noDailyTitle": "Datos insuficientes",
   "compare.noDaily": "La comparación usa daily.json (historial día-preciso) — vuelva a recolectar los datos para generarlo."
 }

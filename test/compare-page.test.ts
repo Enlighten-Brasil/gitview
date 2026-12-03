@@ -33,8 +33,15 @@ describe('página /compare — contrato', () => {
 
   it('carrega o daily.json no mount e degrada com aviso quando ausente', () => {
     expect(page).toContain('onMounted(loadDaily)')
-    expect(page).toContain('v-if="!daily"')
+    expect(page).toContain('v-else-if="!daily"')
     expect(page).toContain('t(\'compare.noDaily\')')
+  })
+
+  it('separa loading, erro de rede/servidor (retry) e arquivo ausente (recolete)', () => {
+    expect(page).toContain('dailyLoading')
+    expect(page).toContain('dailyNetworkError')
+    expect(page).toContain('dailyServerError')
+    expect(page).toContain('loadDaily(true)')
   })
 
   it('renderiza cards, gráficos e as tabelas de evolução por dev/repo', () => {
