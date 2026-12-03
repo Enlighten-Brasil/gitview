@@ -46,10 +46,10 @@ const showWorkScope = computed(() =>
   !!stats.value && 'prodCommits' in stats.value.totals && route.meta.section !== 'branches',
 )
 
-// seção Período (issue #210): oculta em /branches com a mesma guarda dos chips
-// de Escopo acima — a página é inventário "agora" e não consome o período
-// (o switch "incluir bots" fica: branches.ts consome filters.showBots)
-const showPeriod = computed(() => route.meta.section !== 'branches')
+// seção Período (issue #210): oculta em /branches (inventário "agora") e em
+// /compare (as janelas A/B vivem na própria página — issue #301) com a mesma
+// guarda dos chips de Escopo acima (o switch "incluir bots" fica nos dois)
+const showPeriod = computed(() => route.meta.section !== 'branches' && route.meta.section !== 'compare')
 
 // valor = dado de negócio; o rótulo vem do catálogo (chave estática por value —
 // uso dinâmico: o gate no-unused-keys não segue t(chave variável))
