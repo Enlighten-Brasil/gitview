@@ -2,6 +2,7 @@ import type { DailyRow } from '../src/types'
 import { describe, expect, it } from 'vitest'
 import {
   compareWindows,
+  dashboardPresetWindow,
   inWindow,
   lastNDaysWindow,
   metricDelta,
@@ -100,6 +101,15 @@ describe('lastNDaysWindow / pairFromWindow', () => {
     const pair = pairFromWindow({ from: '2026-03-10', to: '2026-03-16' })
     expect(pair.a).toEqual({ from: '2026-03-10', to: '2026-03-16' })
     expect(pair.b).toEqual({ from: '2026-03-03', to: '2026-03-09' })
+  })
+})
+
+describe('dashboardPresetWindow', () => {
+  it('alinha o início ao mês do cutoff, como os agregados do dashboard', () => {
+    expect(dashboardPresetWindow('2025-12-03', '2026-12-03'))
+      .toEqual({ from: '2025-12-01', to: '2026-12-03' })
+    expect(dashboardPresetWindow('2026-01-31', '2026-03-02'))
+      .toEqual({ from: '2026-01-01', to: '2026-03-02' })
   })
 })
 

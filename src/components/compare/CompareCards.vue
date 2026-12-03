@@ -6,13 +6,13 @@
  * delta (sem divisão por zero) e o tooltip mostra o valor de B para contexto.
  */
 import type { MetricDelta, MetricKey, WindowMetrics } from '@/compare'
+import type { CompareCardFormat } from '@/compareCards'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { compareCardDelta, fmtCompareCardValue } from '@/compareCards'
 import StatCard from '@/components/StatCard.vue'
-import { fmtCompact } from '@/format'
-import { DELTA_FLAT_PCT } from '@/thresholds'
 
-const props = defineProps<{ a: WindowMetrics, b: WindowMetrics }>()
+const props = defineProps<{ a: WindowMetrics, b: WindowMetrics, deltas: Record<MetricKey, MetricDelta> }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -23,7 +23,7 @@ interface MetricSpec {
   /** métrica de volume: subida é boa (cor no delta); linhas ficam neutras */
   judge: boolean
   /** compacto (linhas/commits) · inteiro · 1 casa decimal · percentual (taxas) */
-  fmt: 'compact' | 'int' | 'decimal' | 'percent'
+  fmt: CompareCardFormat
 }
 
 const METRICS: MetricSpec[] = [
@@ -39,32 +39,12 @@ const METRICS: MetricSpec[] = [
   { key: 'nightShare', label: 'compare.metric.night', icon: 'i-lucide-moon', judge: false, fmt: 'percent' },
 ]
 
-function fmtValue(v: number, fmt: MetricSpec['fmt']): string {
-  if (fmt === 'compact')
-    return fmtCompact(v)
-  if (fmt === 'decimal')
-    return v.toFixed(1)
-  if (fmt === 'percent')
-    return `${Math.round(v * 100)}%`
-  return String(v)
-}
-
-/** delta pro StatCard — cor pela regra `judge`; pct null omite (B = 0) */
-function cardDelta(d: MetricDelta, judge: boolean) {
-  if (d.pct == null)
-    return undefined
-  const pct = Math.round(d.pct * 100)
-  const dir = pct > DELTA_FLAT_PCT ? 'up' as const : pct < -DELTA_FLAT_PCT ? 'down' as const : 'flat' as const
-  const cls = !judge ? 'text-dimmed' : dir === 'up' ? 'text-success' : dir === 'down' ? 'text-error' : 'text-dimmed'
-  return { pct: Math.abs(pct), dir, class: cls, tooltip: t('compare.cardsBTooltip', { value: fmtValue(d.b, 'compact') }) }
-}
-
 const cards = computed(() => METRICS.map(m => ({
   key: m.key,
-  value: fmtValue(props.a[m.key], m.fmt),
+  value: fmtCompareCardValue(props.a[m.key], m.fmt),
   label: t(m.label),
   icon: m.icon,
-  delta: cardDelta({ a: props.a[m.key], b: props.b[m.key], delta: props.a[m.key] - props.b[m.key], pct: props.b[m.key] !== 0 ? (props.a[m.key] - props.b[m.key]) / props.b[m.key] : null }, m.judge),
+  delta: compareCardDelta(props.deltas[m.key], m.judge, m.fmt, value => t('compare.cardsBTooltip', { value })),
   // "novo" só para contagens: taxa 0 em B significa 0%, não ausência de dado
   sub: m.fmt !== 'percent' && props.b[m.key] === 0 && props.a[m.key] > 0 ? t('compare.new') : undefined,
 })))
@@ -91,14 +71,3 @@ const cards = computed(() => METRICS.map(m => ({
     </p>
   </div>
 </template>
-
-<style scoped>
-.cards-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ui-text-dimmed);
-  margin-bottom: 6px;
-}
-</style>

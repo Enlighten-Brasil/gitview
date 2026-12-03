@@ -11,7 +11,7 @@ import type { CompareWindow } from '@/compare'
 import type { DailyRow } from '@/types'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { compareWindows, lastNDaysWindow, pairFromWindow, todayYmd } from '@/compare'
+import { compareWindows, dashboardPresetWindow, lastNDaysWindow, pairFromWindow, todayYmd } from '@/compare'
 import CompareCards from '@/components/compare/CompareCards.vue'
 import CompareDevBars from '@/components/compare/CompareDevBars.vue'
 import CompareTable from '@/components/compare/CompareTable.vue'
@@ -44,7 +44,7 @@ function anchorWindow(): CompareWindow {
     return { from: filters.dateFrom ?? '1970-01-01', to: filters.dateTo ?? today }
   const cut = cutoff()
   if (cut)
-    return { from: todayYmd(cut), to: today }
+    return dashboardPresetWindow(todayYmd(cut), today)
   return lastNDaysWindow(30, today)
 }
 
@@ -66,8 +66,8 @@ const result = computed(() =>
 <template>
   <div class="flex flex-col gap-4">
     <CompareWindowBar v-model:a="a" v-model:b="b" />
-    <!-- estados do daily.json (revisão do #305): loading enquanto baixa;
-         erro de rede/servidor com retry; "recolete" SÓ para arquivo ausente -->
+    <!-- loading durante o download; erro de rede/servidor oferece retry;
+         "recolete" fica restrito à ausência do arquivo -->
     <UAlert
       v-if="!daily && dailyLoading"
       color="neutral"
@@ -99,7 +99,7 @@ const result = computed(() =>
     />
     <template v-else-if="result">
       <section id="resumo">
-        <CompareCards :a="result.a" :b="result.b" />
+        <CompareCards :a="result.a" :b="result.b" :deltas="result.deltas" />
       </section>
       <section id="graficos" class="flex flex-col gap-4">
         <CompareTimelineChart :rows="daily" :a="a" :b="b" :pred="pred" />

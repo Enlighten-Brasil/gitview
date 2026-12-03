@@ -7,6 +7,7 @@
 import type { CompareWindow, RowPredicate } from './compare'
 import type { DailyRow } from './types'
 import { inWindow, windowLengthDays } from './compare'
+import { ymd } from './date'
 
 /** ponto da série diária de uma janela */
 export interface DayPoint {
@@ -23,11 +24,6 @@ export interface RelativePoint {
   a: number
   /** commits do dia relativo em B (0 quando B já acabou) */
   b: number
-}
-
-/** YYYY-MM-DD de uma Date UTC */
-function formatDay(d: Date): string {
-  return d.toISOString().slice(0, 10)
 }
 
 /**
@@ -50,7 +46,7 @@ export function dailyCommits(
   const len = windowLengthDays(w)
   let cursor = new Date(`${w.from}T00:00:00Z`)
   for (let i = 0; i < len; i++) {
-    const day = formatDay(cursor)
+    const day = ymd(cursor)
     out.push({ day, commits: byDay.get(day) ?? 0 })
     cursor = new Date(cursor.getTime() + 864e5)
   }

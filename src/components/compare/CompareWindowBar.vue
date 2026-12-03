@@ -17,8 +17,8 @@ const b = defineModel<CompareWindow>('b', { required: true })
 const { t, locale } = useI18n({ useScope: 'global' })
 
 type Side = 'a' | 'b'
-// pares de calendário (issue #301): mês/trimestre/ano batem com o mês e o
-// trimestre inteiros — 'd90' não equivale a um trimestre (revisão do #305)
+// pares de calendário (issue #301): mês/trimestre/ano usam períodos de
+// calendário, não uma quantidade fixa de dias
 const PRESETS: readonly ComparePresetId[] = ['d30', 'month', 'quarter', 'ytd']
 const presetKeys: Record<ComparePresetId, string> = {
   d30: 'compare.preset.d30',
@@ -40,8 +40,8 @@ function usePrevious() {
 
 /**
  * rótulo da janela ("dd/mm/aaaa – dd/mm/aaaa") — formata a STRING canônica
- * com Date em UTC puro (timeZone UTC): round-trip por fuso local deslocava o
- * dia em −1 fora de UTC (medido no QA). Locale define a ordem dia/mês.
+ * com Date em UTC puro (timeZone UTC): round-trip por fuso local deslocaria o
+ * dia fora de UTC. Locale define a ordem dia/mês.
  */
 function windowLabel(w: CompareWindow): string {
   const f = (day: string): string =>
@@ -78,9 +78,8 @@ const sizes = computed(() => ({ a: windowLengthDays(a.value), b: windowLengthDay
 
 <template>
   <div class="flex flex-col gap-3">
-    <!-- dois blocos em colunas iguais: A e B alinhados no topo (mesma altura
-         de label e de controles) — o flex-wrap antigo empilhava os blocos com
-         larguras diferentes e a barra ficava desalinhada (review de layout) -->
+    <!-- colunas iguais mantêm A e B alinhados no topo, com labels e controles
+         na mesma altura mesmo quando os presets ocupam larguras diferentes -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3">
       <div v-for="side in (['a', 'b'] as const)" :key="side" class="flex flex-col gap-1.5">
         <span class="filter-label">{{ side === 'a' ? t('compare.windowA') : t('compare.windowB') }}</span>

@@ -18,6 +18,7 @@
  * podem).
  */
 import type { DailyRow } from './types'
+import { ymd } from './date'
 
 /** janela de dias inclusiva [from, to], YYYY-MM-DD */
 export interface CompareWindow {
@@ -92,19 +93,17 @@ function parseDay(day: string): Date | null {
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day ? null : d
 }
 
-/** "YYYY-MM-DD" de uma Date UTC */
-function formatDay(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
-
 /**
  * "hoje" canônico em YYYY-MM-DD pelos componentes UTC — mesma convenção do
- * quickRange/isoWeekKey (date.ts). Componentes LOCAIS divergiriam dos atalhos
- * da sidebar perto da virada do dia (medido no QA: janelas discordavam em 1
- * dia entre "7 dias" e "30 dias").
+ * quickRange/isoWeekKey (date.ts), sem divergência dos atalhos da sidebar.
  */
 export function todayYmd(now: Date = new Date()): string {
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`
+  return ymd(now)
+}
+
+/** recorte herdado da sidebar: agregados mensais incluem o mês inteiro do cutoff */
+export function dashboardPresetWindow(cutoffDay: string, today: string): CompareWindow {
+  return { from: `${cutoffDay.slice(0, 7)}-01`, to: today }
 }
 
 /**
@@ -134,7 +133,7 @@ export function previousWindow(w: CompareWindow): CompareWindow {
     return { ...w }
   const prevTo = new Date(from.getTime() - DAY_MS)
   const prevFrom = new Date(prevTo.getTime() - (len - 1) * DAY_MS)
-  return { from: formatDay(prevFrom), to: formatDay(prevTo) }
+  return { from: ymd(prevFrom), to: ymd(prevTo) }
 }
 
 /** `day` dentro da janela (inclusivo; false para dia fora do formato) */
@@ -248,7 +247,7 @@ export function lastNDaysWindow(n: number, today: string): CompareWindow {
   if (!end || n < 1)
     return { from: today, to: today }
   const start = new Date(end.getTime() - (n - 1) * DAY_MS)
-  return { from: formatDay(start), to: today }
+  return { from: ymd(start), to: today }
 }
 
 /** par A/B com B = janela anterior equivalente de A (default do comparativo) */
@@ -256,12 +255,9 @@ export function pairFromWindow(a: CompareWindow): { a: CompareWindow, b: Compare
   return { a: { ...a }, b: previousWindow(a) }
 }
 
-/**
- * Pares de preset do comparativo (issue #301) — recortes de CALENDÁRIO, não
- * janelas de N dias: "mês × mês anterior" tem que bater com fevereiro inteiro
- * (revisão do #305: previousWindow de 30 dias não é "mês anterior"). Todas as
- * funções recebem `today` (YYYY-MM-DD) e usam aritmética UTC dos componentes.
- */
+// Pares de preset do comparativo (issue #301): recortes de calendário, com o
+// mês anterior inteiro em vez de uma janela genérica de N dias. Aritmética UTC
+// sobre `today` (YYYY-MM-DD) evita conversões de fuso.
 
 /** "YYYY-MM-DD" dos componentes UTC (sem round-trip por fuso) */
 function ymdOf(y: number, m: number, d: number): string {

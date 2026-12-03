@@ -65,7 +65,7 @@ export type QuickRange = 'd7' | 'thisWeek' | 'lastWeek'
 export const QUICK_RANGES: readonly QuickRange[] = ['d7', 'thisWeek', 'lastWeek']
 
 /** YYYY-MM-DD a partir dos componentes UTC de uma data */
-function ymd(d: Date): string {
+export function ymd(d: Date): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
 }
 

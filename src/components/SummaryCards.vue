@@ -130,14 +130,3 @@ const historyLine = computed(() => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.cards-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ui-text-dimmed);
-  margin-bottom: 6px;
-}
-</style>
