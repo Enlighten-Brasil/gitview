@@ -48,6 +48,9 @@ describe('página /compare — contrato', () => {
   it('renderiza cards, gráficos e as tabelas de evolução por dev/repo', () => {
     expect(page).toContain('<CompareCards')
     expect(page).toContain('<CompareTimelineChart')
+    expect(page).toContain('<CompareFlowCards')
+    expect(page).toContain('<CompareTypesChart')
+    expect(page).toContain('compareFlow(')
     expect(page).toContain('<CompareDevBars')
     expect(page).toContain('result.byAuthor')
     expect(page).toContain('result.byRepo')

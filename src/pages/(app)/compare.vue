@@ -8,17 +8,22 @@
  * issue #175) a página degrada com aviso, nunca exceção.
  */
 import type { CompareWindow } from '@/compare'
-import type { DailyRow } from '@/types'
+import type { DailyRow, PullRequest } from '@/types'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { compareWindows, dashboardPresetWindow, lastNDaysWindow, pairFromWindow, todayYmd } from '@/compare'
+import { compareWindows, lastNDaysWindow, pairFromWindow, todayYmd } from '@/compare'
+import { compareFlow } from '@/compareFlow'
 import CompareCards from '@/components/compare/CompareCards.vue'
 import CompareDevBars from '@/components/compare/CompareDevBars.vue'
+import CompareFlowCards from '@/components/compare/CompareFlowCards.vue'
 import CompareTable from '@/components/compare/CompareTable.vue'
 import CompareTimelineChart from '@/components/compare/CompareTimelineChart.vue'
+import CompareTypesChart from '@/components/compare/CompareTypesChart.vue'
 import CompareWindowBar from '@/components/compare/CompareWindowBar.vue'
-import { authorSelected, daily, dailyLoading, dailyNetworkError, dailyServerError, filters, isBot, isCustomRange, loadDaily, repoSelected, scopeMatches } from '@/data'
+import { authorSelected, daily, dailyLoading, dailyNetworkError, dailyServerError, filters, isBot, isCustomRange, loadDaily, repoSelected, scopeMatches, stats } from '@/data'
 import { cutoff } from '@/filters-core'
+import { ghIsBot, ghName, github } from '@/github'
+import { releases } from '@/releases'
 
 definePage({
   meta: {
@@ -61,6 +66,19 @@ function pred(r: DailyRow): boolean {
 const result = computed(() =>
   daily.value ? compareWindows(daily.value, a.value, b.value, pred) : null,
 )
+
+// fluxo (PRs/releases/tipos, issue #302) — predicado próprio de PR (login →
+// nome canônico + bot do github.json); mensagens de erro ficam nos loaders
+function prPred(pr: PullRequest): boolean {
+  return repoSelected(pr.repo) && authorSelected(ghName(pr.author), ghIsBot(pr.author))
+}
+
+const flow = computed(() => {
+  if (!github.value || !releases.value)
+    return null
+  const tags = releases.value.repos.flatMap(r => r.tags)
+  return compareFlow(github.value.prs, tags, stats.value?.monthlyTypes ?? [], a.value, b.value, prPred, ghIsBot)
+})
 </script>
 
 <template>
@@ -104,6 +122,10 @@ const result = computed(() =>
       <section id="graficos" class="flex flex-col gap-4">
         <CompareTimelineChart :rows="daily" :a="a" :b="b" :pred="pred" />
         <CompareDevBars :rows="result.byAuthor" />
+        <CompareTypesChart v-if="flow" :types="flow.types" />
+      </section>
+      <section id="fluxo">
+        <CompareFlowCards v-if="flow" :flow="flow" />
       </section>
       <section id="pessoas">
         <CompareTable
