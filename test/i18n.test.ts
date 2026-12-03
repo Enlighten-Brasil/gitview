@@ -168,7 +168,7 @@ describe('catálogos', () => {
       'compare.invalidWindow': 'Janela {side} inválida — o início está depois do fim.',
       'compare.metric.activeDays': 'Dias ativos',
       'compare.metric.commits': 'Commits',
-      'compare.metric.commitsPerDay': 'Commits/dia',
+      'compare.metric.commitsPerDay': 'Commits/dia ativo',
       'compare.metric.devs': 'Devs ativos',
       'compare.metric.linesMinus': 'Linhas −',
       'compare.metric.linesPlus': 'Linhas +',

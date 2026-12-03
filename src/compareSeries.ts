@@ -20,10 +20,10 @@ export interface DayPoint {
 export interface RelativePoint {
   /** dia relativo (1..max(len(A), len(B))) */
   index: number
-  /** commits do dia relativo em A (0 quando A já acabou) */
-  a: number
-  /** commits do dia relativo em B (0 quando B já acabou) */
-  b: number
+  /** commits do dia relativo em A; null depois do fim de A (lacuna, não zero) */
+  a: number | null
+  /** commits do dia relativo em B; null depois do fim de B (lacuna, não zero) */
+  b: number | null
 }
 
 /**
@@ -56,7 +56,8 @@ export function dailyCommits(
 /**
  * par A×B alinhado pelo dia relativo: o ponto `index` é o i-ésimo dia de cada
  * janela. Janelas de tamanhos diferentes geram a série com o tamanho da maior
- * (o lado menor zera no fim). Vira as duas linhas do gráfico de timeline.
+ * (o lado menor usa null no fim para o ECharts abrir uma lacuna, não marcar 0).
+ * Vira as duas linhas do gráfico de timeline.
  */
 export function relativeCommits(
   rows: readonly DailyRow[],
@@ -69,6 +70,6 @@ export function relativeCommits(
   const n = Math.max(sa.length, sb.length)
   const out: RelativePoint[] = []
   for (let i = 0; i < n; i++)
-    out.push({ index: i + 1, a: sa[i]?.commits ?? 0, b: sb[i]?.commits ?? 0 })
+    out.push({ index: i + 1, a: sa[i]?.commits ?? null, b: sb[i]?.commits ?? null })
   return out
 }

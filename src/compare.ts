@@ -283,23 +283,26 @@ export function previousCalendarMonthWindow(today: string): CompareWindow {
   return { from: ymdOf(py, pm, 1), to: ymdOf(py, pm, lastDayOfMonth(py, pm)) }
 }
 
+const MONTHS_PER_QUARTER = 3
+
 /** trimestre calendário corrente até hoje (01 do trimestre .. hoje) */
 export function quarterToDateWindow(today: string): CompareWindow {
   const y = Number(today.slice(0, 4))
   const m = Number(today.slice(5, 7))
-  const startMonth = Math.floor((m - 1) / 3) * 3 + 1
+  const startMonth = Math.floor((m - 1) / MONTHS_PER_QUARTER) * MONTHS_PER_QUARTER + 1
   return { from: ymdOf(y, startMonth, 1), to: today }
 }
 
 /** trimestre calendário anterior COMPLETO — Q1 recua pro Q4 do ano anterior */
 export function previousCalendarQuarterWindow(today: string): CompareWindow {
-  const y = Number(today.slice(0, 4))
-  const m = Number(today.slice(5, 7))
-  const q = Math.floor((m - 1) / 3) // 0-3
-  const py = q === 0 ? y - 1 : y
-  const pq = q === 0 ? 3 : q - 1
-  const startMonth = pq * 3 + 1
-  return { from: ymdOf(py, startMonth, 1), to: ymdOf(py, startMonth + 2, lastDayOfMonth(py, startMonth + 2)) }
+  const year = Number(today.slice(0, 4))
+  const month = Number(today.slice(5, 7))
+  const currentQuarterIndex = Math.floor((month - 1) / MONTHS_PER_QUARTER) // 0-3
+  const previousYear = currentQuarterIndex === 0 ? year - 1 : year
+  const previousQuarterIndex = currentQuarterIndex === 0 ? 3 : currentQuarterIndex - 1
+  const startMonth = previousQuarterIndex * MONTHS_PER_QUARTER + 1
+  const endMonth = startMonth + MONTHS_PER_QUARTER - 1
+  return { from: ymdOf(previousYear, startMonth, 1), to: ymdOf(previousYear, endMonth, lastDayOfMonth(previousYear, endMonth)) }
 }
 
 /** ano corrente até hoje (01/01 .. hoje) */

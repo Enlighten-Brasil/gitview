@@ -1,24 +1,11 @@
-import type { DailyRow } from '../src/types'
 import { describe, expect, it } from 'vitest'
 import { dailyCommits, relativeCommits } from '../src/compareSeries'
+import { dailyRow as row } from './helpers/daily'
 
 /**
  * Séries dos gráficos do comparativo (issue #302) — totais por dia com zeros
  * nos dias vazios e o alinhamento A×B pelo dia relativo (1..N).
  */
-
-function row(partial: Partial<DailyRow> & Pick<DailyRow, 'day'>): DailyRow {
-  return {
-    repo: 'api',
-    author: 'Ana',
-    commits: 1,
-    additions: 0,
-    deletions: 0,
-    weekend: 0,
-    night: 0,
-    ...partial,
-  }
-}
 
 describe('dailyCommits', () => {
   it('preenche o calendário inteiro da janela, com 0 nos dias sem commit', () => {
@@ -40,7 +27,7 @@ describe('dailyCommits', () => {
 })
 
 describe('relativeCommits', () => {
-  it('alinha pelo dia relativo e zera o lado que já acabou', () => {
+  it('alinha pelo dia relativo e abre lacuna no lado que já acabou', () => {
     const rows = [
       row({ day: '2026-03-01', commits: 3 }),
       row({ day: '2026-03-03', commits: 1 }),
@@ -50,16 +37,16 @@ describe('relativeCommits', () => {
     const out = relativeCommits(rows, { from: '2026-03-01', to: '2026-03-03' }, { from: '2026-02-01', to: '2026-02-01' })
     expect(out).toEqual([
       { index: 1, a: 3, b: 4 },
-      { index: 2, a: 0, b: 0 },
-      { index: 3, a: 1, b: 0 },
+      { index: 2, a: 0, b: null },
+      { index: 3, a: 1, b: null },
     ])
   })
 
-  it('janelas sem dados geram série zerada com o tamanho da janela', () => {
+  it('zera dias sem dados dentro da janela e abre lacuna depois do fim', () => {
     const out = relativeCommits([], { from: '2026-03-01', to: '2026-03-02' }, { from: '2026-02-01', to: '2026-02-01' })
     expect(out).toEqual([
       { index: 1, a: 0, b: 0 },
-      { index: 2, a: 0, b: 0 },
+      { index: 2, a: 0, b: null },
     ])
   })
 })

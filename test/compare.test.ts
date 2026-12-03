@@ -1,4 +1,3 @@
-import type { DailyRow } from '../src/types'
 import { describe, expect, it } from 'vitest'
 import {
   compareWindows,
@@ -27,26 +26,13 @@ import {
   windowLengthDays,
   ytdWindow,
 } from '../src/compare'
+import { dailyRow as row } from './helpers/daily'
 
 /**
  * Motor puro do comparativo entre duas janelas (issue #300, épica #299) —
  * métricas por janela, deltas A×B com semântica de zero, decomposição por
  * autor/repo e a janela anterior equivalente.
  */
-
-/** linha rápida: dia + autor + repo + contagens (scope omitido = prod) */
-function row(partial: Partial<DailyRow> & Pick<DailyRow, 'day'>): DailyRow {
-  return {
-    repo: 'api',
-    author: 'Ana',
-    commits: 1,
-    additions: 0,
-    deletions: 0,
-    weekend: 0,
-    night: 0,
-    ...partial,
-  }
-}
 
 describe('windowLengthDays', () => {
   it('conta as duas pontas (inclusivo)', () => {

@@ -15,7 +15,7 @@
   "compare.metric.linesPlus": "Líneas +",
   "compare.metric.linesMinus": "Líneas −",
   "compare.metric.activeDays": "Días activos",
-  "compare.metric.commitsPerDay": "Commits/día",
+  "compare.metric.commitsPerDay": "Commits/día activo",
   "compare.metric.devs": "Devs activos",
   "compare.metric.repos": "Repos activos",
   "compare.metric.weekend": "Fin de semana",
