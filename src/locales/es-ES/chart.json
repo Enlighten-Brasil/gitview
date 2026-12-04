@@ -81,7 +81,7 @@
   "chart.off.footnotePeriod": "en el período · devs con <{min} commits en el período se ignoran",
   "chart.off.tierPattern": "patrón",
   "chart.off.tierSpot": "puntual",
-  "chart.compare.title": "Comparación diaria",
+  "chart.compare.weekN": "Semana {n}",
   "chart.compare.a": "A · base",
   "chart.compare.b": "B · comparado",
   "chart.weekly.title": "Campeón de la semana — mayor evolución",

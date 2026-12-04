@@ -73,3 +73,27 @@ export function relativeCommits(
     out.push({ index: i + 1, a: sa[i]?.commits ?? null, b: sb[i]?.commits ?? null })
   return out
 }
+
+/**
+ * par A×B por SEMANA RELATIVA (dias 0–6 = semana 1, 7–13 = semana 2, …) de
+ * cada janela. É a forma do painel original (barras por semana) com as duas
+ * janelas lado a lado — comparação direta, sem trocar a identidade do gráfico
+ * por linhas diárias sobrepostas (que liam mal como comparação).
+ */
+export function relativeWeeklyCommits(
+  rows: readonly DailyRow[],
+  a: CompareWindow,
+  b: CompareWindow,
+  pred?: RowPredicate,
+): RelativePoint[] {
+  const sa = dailyCommits(rows, a, pred)
+  const sb = dailyCommits(rows, b, pred)
+  const n = Math.ceil(Math.max(sa.length, sb.length) / 7)
+  const out: RelativePoint[] = []
+  for (let w = 0; w < n; w++) {
+    const sum = (s: DayPoint[]): number =>
+      s.slice(w * 7, w * 7 + 7).reduce((acc, d) => acc + d.commits, 0)
+    out.push({ index: w + 1, a: sum(sa), b: sum(sb) })
+  }
+  return out
+}

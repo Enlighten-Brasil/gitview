@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dailyCommits, relativeCommits } from '../src/compareSeries'
+import { dailyCommits, relativeCommits, relativeWeeklyCommits } from '../src/compareSeries'
 import { dailyRow as row } from './helpers/daily'
 
 /**
@@ -48,5 +48,30 @@ describe('relativeCommits', () => {
       { index: 1, a: 0, b: 0 },
       { index: 2, a: 0, b: null },
     ])
+  })
+})
+
+describe('relativeWeeklyCommits', () => {
+  it('agrupa por semana relativa (dias 0–6, 7–13) e soma A×B lado a lado', () => {
+    const rows = [
+      // A: 2026-03-01..14 (2 semanas) — semana 1 = 5, semana 2 = 3
+      row({ day: '2026-03-01', commits: 2 }),
+      row({ day: '2026-03-07', commits: 3 }),
+      row({ day: '2026-03-08', commits: 3 }),
+      // B: 2026-02-01..14 — semana 1 = 4, semana 2 = 1
+      row({ day: '2026-02-01', commits: 4 }),
+      row({ day: '2026-02-08', commits: 1 }),
+    ]
+    const out = relativeWeeklyCommits(rows, { from: '2026-03-01', to: '2026-03-14' }, { from: '2026-02-01', to: '2026-02-14' })
+    expect(out).toEqual([
+      { index: 1, a: 5, b: 4 },
+      { index: 2, a: 3, b: 1 },
+    ])
+  })
+
+  it('janela de 30 dias vira 5 semanas relativas (4 cheias + 2 dias)', () => {
+    const out = relativeWeeklyCommits([], { from: '2026-03-01', to: '2026-03-30' }, { from: '2026-02-01', to: '2026-03-02' })
+    expect(out).toHaveLength(5)
+    expect(out.every(p => p.a === 0)).toBe(true)
   })
 })

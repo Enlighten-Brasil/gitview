@@ -155,7 +155,7 @@ describe('catálogos', () => {
       'chart.off.footnotePeriod': 'no período · devs com <{min} commits no período são ignorados',
       'chart.off.tierPattern': 'padrão',
       'chart.off.tierSpot': 'pontual',
-      'chart.compare.title': 'Comparativo diário',
+      'chart.compare.weekN': 'Semana {n}',
       'chart.compare.a': 'A · base',
       'chart.compare.b': 'B · comparado',
       'chart.weekly.title': 'Campeão da semana — maior evolução',

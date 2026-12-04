@@ -6,7 +6,7 @@ import { nestBySum } from '../aggregations'
 import { axisLabel, chartPalette, legendText, PALETTE, splitLine, tooltipBase } from '../chartTheme'
 import { todayYmd } from '../compare'
 import { compareMode, currentWindowNow, windowB } from '../compare-mode'
-import { relativeCommits } from '../compareSeries'
+import { relativeWeeklyCommits } from '../compareSeries'
 import { authorSelected, daily, filteredMonthly, filteredWeekly, inPeriodMonth, isBot, loadDaily, repoSelected, scopeMatches, stats } from '../data'
 import ChartPanel from './ChartPanel.vue'
 
@@ -33,8 +33,6 @@ const { t } = useI18n({ useScope: 'global' })
 // título do painel: unidade (mesma chave dos botões); o sufixo "(por dev)" fica
 // no DASHBOARD (sem `author`) — mesma semântica do template original
 const title = computed(() => {
-  if (compareMode.active && daily.value)
-    return t('chart.compare.title')
   const unit = granularity.value === 'week' ? t('chart.week') : t('chart.month')
   const base = t('chart.timeline.byUnit', { unit })
   return props.author ? base : `${base} ${t('chart.timeline.perAuthor')}`
@@ -58,23 +56,41 @@ const rows = computed(() => {
 })
 
 const option = computed<EChartsOption>(() => {
-  // modo Comparar: duas linhas diárias A × B (A sólida com área, B tracejada)
+  // modo Comparar: MESMA forma do painel (barras por semana) com A × B lado a
+  // lado por semana relativa + Δ no tooltip — leitura direta da comparação
   if (compareMode.active && daily.value) {
     const a = currentWindowNow(todayYmd())
     const b = windowB(a, compareMode.preset, compareMode.custom)
-    const points = relativeCommits(daily.value, a, b, r =>
+    const points = relativeWeeklyCommits(daily.value, a, b, r =>
       repoSelected(r.repo) && authorSelected(r.author, isBot(r.author)) && scopeMatches(r))
+    const labelA = t('chart.compare.a')
+    const labelB = t('chart.compare.b')
     return {
       color: PALETTE,
-      tooltip: tooltipBase({ trigger: 'axis', axisPointer: { type: 'line' } }),
+      tooltip: tooltipBase({
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        formatter: (params: unknown) => {
+          const list = params as Array<{ axisValue: string, seriesName: string, value: number }>
+          const va = list.find(p => p.seriesName === labelA)?.value ?? 0
+          const vb = list.find(p => p.seriesName === labelB)?.value ?? 0
+          const delta = va - vb
+          const pct = vb > 0 ? ` (${delta > 0 ? '+' : ''}${Math.round((delta / vb) * 100)}%)` : ''
+          const sign = delta > 0 ? '+' : ''
+          return `${list[0]?.axisValue ?? ''}<br/>${labelA}: <b>${va}</b><br/>${labelB}: <b>${vb}</b><br/>Δ ${sign}${delta}${pct}`
+        },
+      }),
       legend: { top: 0, textStyle: legendText() },
-      grid: { left: 50, right: 20, top: 40, bottom: 60 },
-      xAxis: { type: 'category', data: points.map(p => String(p.index)), axisLabel: axisLabel({ hideOverlap: true }) },
+      grid: { left: 50, right: 20, top: 40, bottom: 40 },
+      xAxis: {
+        type: 'category',
+        data: points.map(p => t('chart.compare.weekN', { n: p.index })),
+        axisLabel: axisLabel({ hideOverlap: true }),
+      },
       yAxis: { type: 'value', axisLabel: axisLabel(), splitLine: splitLine() },
-      dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
       series: [
-        { name: t('chart.compare.a'), type: 'line', showSymbol: points.length < 10, symbolSize: 5, areaStyle: { opacity: 0.12 }, data: points.map(p => p.a) },
-        { name: t('chart.compare.b'), type: 'line', showSymbol: points.length < 10, symbolSize: 5, lineStyle: { type: 'dashed' }, data: points.map(p => p.b) },
+        { name: labelA, type: 'bar', barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: points.map(p => p.a) },
+        { name: labelB, type: 'bar', barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: points.map(p => p.b) },
       ],
     }
   }

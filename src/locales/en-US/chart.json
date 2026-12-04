@@ -81,7 +81,7 @@
   "chart.off.footnotePeriod": "in the period · devs with <{min} commits in the period are ignored",
   "chart.off.tierPattern": "pattern",
   "chart.off.tierSpot": "isolated",
-  "chart.compare.title": "Daily comparison",
+  "chart.compare.weekN": "Week {n}",
   "chart.compare.a": "A · base",
   "chart.compare.b": "B · compared",
   "chart.weekly.title": "Weekly champion — biggest improvement",
