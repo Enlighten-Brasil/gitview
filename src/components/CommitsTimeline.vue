@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { EChartsOption } from 'echarts'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nestBySum } from '../aggregations'
-import { axisLabel, chartPalette, legendText, splitLine, tooltipBase } from '../chartTheme'
-import { filteredMonthly, filteredWeekly, inPeriodMonth, scopeMatches, stats } from '../data'
+import { axisLabel, chartPalette, legendText, PALETTE, splitLine, tooltipBase } from '../chartTheme'
+import { todayYmd } from '../compare'
+import { compareMode, currentWindowNow, windowB } from '../compare-mode'
+import { relativeCommits } from '../compareSeries'
+import { authorSelected, daily, filteredMonthly, filteredWeekly, inPeriodMonth, isBot, loadDaily, repoSelected, scopeMatches, stats } from '../data'
 import ChartPanel from './ChartPanel.vue'
 
 /**
@@ -18,11 +21,20 @@ const props = defineProps<{ author?: string }>()
 
 const granularity = ref<'week' | 'month'>('week')
 
+// modo Comparar (issue #314): a MESMA timeline passa a sobrepor A × B diário
+// (alinhada pelo dia relativo) — sem mudar o painel, só o que ele mostra
+watch(() => compareMode.active, (v) => {
+  if (v)
+    void loadDaily()
+}, { immediate: true })
+
 const { t } = useI18n({ useScope: 'global' })
 
 // título do painel: unidade (mesma chave dos botões); o sufixo "(por dev)" fica
 // no DASHBOARD (sem `author`) — mesma semântica do template original
 const title = computed(() => {
+  if (compareMode.active && daily.value)
+    return t('chart.compare.title')
   const unit = granularity.value === 'week' ? t('chart.week') : t('chart.month')
   const base = t('chart.timeline.byUnit', { unit })
   return props.author ? base : `${base} ${t('chart.timeline.perAuthor')}`
@@ -46,6 +58,26 @@ const rows = computed(() => {
 })
 
 const option = computed<EChartsOption>(() => {
+  // modo Comparar: duas linhas diárias A × B (A sólida com área, B tracejada)
+  if (compareMode.active && daily.value) {
+    const a = currentWindowNow(todayYmd())
+    const b = windowB(a, compareMode.preset, compareMode.custom)
+    const points = relativeCommits(daily.value, a, b, r =>
+      repoSelected(r.repo) && authorSelected(r.author, isBot(r.author)) && scopeMatches(r))
+    return {
+      color: PALETTE,
+      tooltip: tooltipBase({ trigger: 'axis', axisPointer: { type: 'line' } }),
+      legend: { top: 0, textStyle: legendText() },
+      grid: { left: 50, right: 20, top: 40, bottom: 60 },
+      xAxis: { type: 'category', data: points.map(p => String(p.index)), axisLabel: axisLabel({ hideOverlap: true }) },
+      yAxis: { type: 'value', axisLabel: axisLabel(), splitLine: splitLine() },
+      dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
+      series: [
+        { name: t('chart.compare.a'), type: 'line', showSymbol: points.length < 10, symbolSize: 5, areaStyle: { opacity: 0.12 }, data: points.map(p => p.a) },
+        { name: t('chart.compare.b'), type: 'line', showSymbol: points.length < 10, symbolSize: 5, lineStyle: { type: 'dashed' }, data: points.map(p => p.b) },
+      ],
+    }
+  }
   const periods = [...new Set(rows.value.map(r => r.period))].sort()
   const byAuthor = nestBySum(rows.value, r => r.author, r => r.period)
   const authors = [...byAuthor.keys()].sort()

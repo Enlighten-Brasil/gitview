@@ -3,10 +3,14 @@ import type { EChartsOption } from 'echarts'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { axisLabel, ct, legendText, splitLine, tooltipBase } from '../chartTheme'
+import { todayYmd } from '../compare'
+import { compareMode, currentWindowNow, windowB } from '../compare-mode'
+import { compareFlow } from '../compareFlow'
 import { lastNWeekKeys } from '../data'
 import { fmtDuration, fmtInt } from '../format'
 import { authorSelected, ghIsBot, ghName, github, medianCycleHours, mergedPrs, mergedWithoutReview, openPrs, repoSelected } from '../github'
 import { weeklyPrFlow } from '../overview'
+import { DELTA_FLAT_PCT } from '../thresholds'
 import ChartPanel from './ChartPanel.vue'
 
 /**
@@ -29,12 +33,47 @@ const selectedPrs = computed(() =>
 
 const flow = computed(() => weeklyPrFlow(selectedPrs.value, weeks))
 
-const kpis = computed(() => [
-  { value: fmtInt(openPrs.value.length), label: t('ui.prFlow.open') },
-  { value: fmtInt(mergedPrs.value.length), label: t('ui.prFlow.merged') },
-  { value: mergedPrs.value.length ? fmtDuration(medianCycleHours.value) : t('chart.dash'), label: t('ui.prFlow.median') },
-  { value: t('ui.pct', { n: mergedWithoutReview.value.pct }), label: t('ui.prFlow.noReview') },
-])
+// modo Comparar (issue #314): os KPIs de fluxo mostram A/B/Δ por janela
+// (merged, criados, cycle mediano, reviews, merge sem review) — sparkline igual
+const flowCmp = computed(() => {
+  if (!compareMode.active || !github.value)
+    return null
+  const a = currentWindowNow(todayYmd())
+  const b = windowB(a, compareMode.preset, compareMode.custom)
+  const prPred = (pr: { repo: string, author: string }): boolean =>
+    repoSelected(pr.repo) && authorSelected(ghName(pr.author), ghIsBot(pr.author))
+  return { a, b, cmp: compareFlow(github.value.prs, [], [], a, b, prPred, ghIsBot) }
+})
+
+/** delta do KPI de fluxo: % com sinal; null vira '' (sem badge) */
+function kpiDelta(a: number, b: number): { text: string, cls: string } {
+  if (b === 0)
+    return { text: '', cls: 'text-dimmed' }
+  const pct = Math.round(((a - b) / b) * 100)
+  const dir = pct > DELTA_FLAT_PCT ? 'up' : pct < -DELTA_FLAT_PCT ? 'down' : 'flat'
+  const cls = dir === 'up' ? 'text-success' : dir === 'down' ? 'text-error' : 'text-dimmed'
+  return { text: `${pct > 0 ? '+' : ''}${pct}%`, cls }
+}
+
+const kpis = computed(() => {
+  const c = flowCmp.value
+  if (!c) {
+    return [
+      { value: fmtInt(openPrs.value.length), label: t('ui.prFlow.open'), delta: null },
+      { value: fmtInt(mergedPrs.value.length), label: t('ui.prFlow.merged'), delta: null },
+      { value: mergedPrs.value.length ? fmtDuration(medianCycleHours.value) : t('chart.dash'), label: t('ui.prFlow.median'), delta: null },
+      { value: t('ui.pct', { n: mergedWithoutReview.value.pct }), label: t('ui.prFlow.noReview'), delta: null },
+    ]
+  }
+  const m = c.cmp
+  return [
+    { value: fmtInt(openPrs.value.length), label: t('ui.prFlow.open'), delta: null },
+    { value: fmtInt(m.a.merged), label: t('ui.prFlow.merged'), delta: kpiDelta(m.a.merged, m.b.merged) },
+    { value: m.a.cycleMedianHours != null ? fmtDuration(m.a.cycleMedianHours) : t('chart.dash'), label: t('ui.prFlow.median'), delta: kpiDelta(m.a.cycleMedianHours ?? 0, m.b.cycleMedianHours ?? 0) },
+    { value: fmtInt(m.a.reviews), label: t('ui.prFlow.reviews'), delta: kpiDelta(m.a.reviews, m.b.reviews) },
+    { value: fmtInt(m.a.mergedWithoutReview), label: t('ui.prFlow.noReview'), delta: kpiDelta(m.a.mergedWithoutReview, m.b.mergedWithoutReview) },
+  ]
+})
 
 const option = computed<EChartsOption>(() => ({
   tooltip: tooltipBase({ trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => fmtInt(Number(v)) }),
@@ -67,7 +106,7 @@ const option = computed<EChartsOption>(() => ({
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
         <div v-for="k in kpis" :key="k.label">
           <div class="text-lg font-semibold leading-tight">
-            {{ k.value }}
+            {{ k.value }}<span v-if="k.delta && k.delta.text" class="text-xs font-normal ml-1" :class="k.delta.cls">{{ k.delta.text }}</span>
           </div>
           <div class="text-xs text-dimmed">
             {{ k.label }}

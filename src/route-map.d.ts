@@ -59,13 +59,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/compare': RouteRecordInfo<
-      '/compare',
-      '/compare',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/devs/[name]': RouteRecordInfo<
       '/devs/[name]',
       '/devs/:name',
@@ -195,7 +188,6 @@ declare module 'vue-router/auto-routes' {
       routes:
         | '/'
         | '/branches'
-        | '/compare'
         | '/devs'
         | '/devs/[name]'
         | '/health'
@@ -247,14 +239,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/(app)/branches.vue': {
       routes:
         | '/branches'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/(app)/compare.vue': {
-      routes:
-        | '/compare'
       views:
         | never
       pathParamNames:

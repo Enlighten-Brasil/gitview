@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { useToast } from '@nuxt/ui/composables'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { filters, isBot, stats } from '../data'
+import { compareWindows, todayYmd } from '../compare'
+import { compareMode, currentWindowNow, windowB } from '../compare-mode'
+import { authorSelected, daily, filters, isBot, loadDaily, repoSelected, scopeMatches, stats } from '../data'
 import { fmtDate, fmtInt, fmtRatio } from '../format'
 import TablePanel from './TablePanel.vue'
 
@@ -55,6 +57,34 @@ const visibleAuthors = computed(() => {
     return sortAsc.value ? cmp : -cmp
   })
 })
+
+// modo Comparar (issue #314): Δ de commits por dev vs janela B — mesma regra
+// dos cards (A = período da sidebar) e da timeline sobreposta
+watch(() => compareMode.active, (v) => {
+  if (v)
+    void loadDaily()
+}, { immediate: true })
+
+const deltaByAuthor = computed(() => {
+  if (!compareMode.active || !daily.value)
+    return null
+  const a = currentWindowNow(todayYmd())
+  const b = windowB(a, compareMode.preset, compareMode.custom)
+  const cmp = compareWindows(daily.value, a, b, r =>
+    repoSelected(r.repo) && authorSelected(r.author, isBot(r.author)) && scopeMatches(r))
+  return new Map(cmp.byAuthor.map(e => [e.key, e.commits]))
+})
+
+/** texto do Δ por dev: sinal + % (quando B > 0) ou 'novo' */
+function deltaCell(author: string): { text: string, cls: string } {
+  const d = deltaByAuthor.value?.get(author)
+  if (!d)
+    return { text: '—', cls: 'text-dimmed' }
+  const cls = d.delta > 0 ? 'text-success' : d.delta < 0 ? 'text-error' : 'text-dimmed'
+  const sign = d.delta > 0 ? '+' : ''
+  const pct = d.pct != null ? ` (${d.pct > 0 ? '+' : ''}${Math.round(d.pct * 100)}%)` : ''
+  return { text: `${sign}${d.delta}${pct}`, cls }
+}
 
 /** commits/dia ativo — fonte única da precisão; a tabela formata pt-BR (fmtRatio)
  * e o CSV mantém o ponto decimal pra continuar parseável */
@@ -131,6 +161,9 @@ function exportCsv() {
               <UIcon v-if="sortKey === 'commits'" :name="sortAsc ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3 shrink-0" />
             </button>
           </th>
+          <th v-if="compareMode.active" class="num">
+            Δ
+          </th>
           <th class="num sortable" :aria-sort="ariaSort('additions')">
             <button type="button" class="th-sort" @click="toggleSort('additions')">
               {{ t('ui.th.additions') }}
@@ -188,6 +221,9 @@ function exportCsv() {
           </td>
           <td class="num">
             {{ fmtInt(a.commits) }}
+          </td>
+          <td v-if="compareMode.active" class="num" :class="deltaCell(a.author).cls">
+            {{ deltaCell(a.author).text }}
           </td>
           <td class="num add">
             {{ fmtInt(a.additions) }}

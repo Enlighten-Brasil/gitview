@@ -149,6 +149,7 @@
   "ui.prFlow.title": "Fluxo de entrega (PRs)",
   "ui.prFlow.open": "abertos agora",
   "ui.prFlow.merged": "merged no período",
+  "ui.prFlow.reviews": "reviews",
   "ui.prFlow.median": "cycle time (mediana)",
   "ui.prFlow.noReview": "sem review",
   "ui.prFlow.seriesMerged": "merged",
