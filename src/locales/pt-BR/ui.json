@@ -118,6 +118,8 @@
   "ui.reviewCoverage.summaryMany": "{count} de {total} PRs mergeados sem review de outra pessoa",
   "ui.reviewCoverage.note": "alto = ≥{red}% · atenção = ≥{amber}% · detalhamento por dev na aba Pull requests",
   "ui.riskBar.aria": "{pct}% — {label}",
+  "ui.summaryCards.deltaCompare": "vs {window}: {value}",
+  "ui.summaryCards.compareTitle": "A: {a} · B: {b}",
   "ui.summaryCards.period": "no período · {range}",
   "ui.summaryCards.commitsScope": "em produção • em progresso",
   "ui.summaryCards.commits": "commits",
