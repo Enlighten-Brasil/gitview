@@ -12,7 +12,7 @@ import type { DailyRow, PullRequest } from '@/types'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { compareWindows, lastNDaysWindow, pairFromWindow, todayYmd } from '@/compare'
+import { compareWindows, lastNDaysWindow, pairFromWindow } from '@/compare'
 import { compareFlow } from '@/compareFlow'
 import { compareQueryForStorage, compareQueryOf } from '@/compareQuery'
 import { buildCompareReport } from '@/compareReport'
@@ -49,12 +49,12 @@ onMounted(loadDaily)
  * dias (comparar "tudo × nada" não tem utilidade). B = janela anterior.
  */
 function anchorWindow(): CompareWindow {
-  const today = todayYmd()
+  const today = todayDataTz()
   if (isCustomRange())
     return { from: filters.dateFrom ?? '1970-01-01', to: filters.dateTo ?? today }
   const cut = cutoff()
   if (cut)
-    return dashboardPresetWindow(todayYmd(cut), today)
+    return dashboardPresetWindow(todayDataTz(cut), today)
   return lastNDaysWindow(30, today)
 }
 

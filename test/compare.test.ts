@@ -99,11 +99,24 @@ describe('dashboardPresetWindow', () => {
   })
 })
 
-describe('todayYmd', () => {
-  it('usa componentes UTC — mesmo "hoje" do quickRange da sidebar', () => {
-    // 23:59 UTC ainda é dia 2 em UTC, mesmo perto da virada local
-    expect(todayYmd(new Date(Date.UTC(2026, 10, 2, 23, 59)))).toBe('2026-11-02')
-    expect(todayYmd(new Date(Date.UTC(2026, 10, 3, 0, 1)))).toBe('2026-11-03')
+describe('todayYmd (fuso canônico — issue #308)', () => {
+  const BR = 'America/Sao_Paulo'
+  // 22:30 BRT de 30/11 = 2026-12-01T01:30Z — o dia UTC já virou, o canônico não
+  const LATE = new Date('2026-12-01T01:30:00Z')
+
+  it('22:30 em São Paulo ainda é 30/11; em UTC, o mesmo instante é 01/12', () => {
+    expect(todayYmd(LATE, BR)).toBe('2026-11-30')
+    expect(todayYmd(LATE, 'UTC')).toBe('2026-12-01')
+  })
+
+  it('virada de ano: 22:30 BRT de 31/12 continua no ano anterior', () => {
+    const nye = new Date('2027-01-01T01:30:00Z')
+    expect(todayYmd(nye, BR)).toBe('2026-12-31')
+    expect(todayYmd(nye, 'UTC')).toBe('2027-01-01')
+  })
+
+  it('fallback do parâmetro é o fuso canônico default (São Paulo)', () => {
+    expect(todayYmd(LATE)).toBe('2026-11-30')
   })
 })
 

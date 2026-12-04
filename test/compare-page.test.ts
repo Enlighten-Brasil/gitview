@@ -27,7 +27,7 @@ describe('página /compare — contrato', () => {
   it('default das janelas: A do período do dashboard (custom/cutoff/30d) e B anterior', () => {
     expect(page).toContain('isCustomRange()')
     expect(page).toContain('cutoff()')
-    expect(page).toContain('dashboardPresetWindow(todayYmd(cut), today)')
+    expect(page).toContain('dashboardPresetWindow(todayDataTz(cut), today)')
     expect(page).toContain('lastNDaysWindow(30, today)')
     expect(page).toContain('pairFromWindow(anchorWindow())')
   })

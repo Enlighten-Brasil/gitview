@@ -9,7 +9,8 @@ import type { ComparePresetId, CompareWindow } from '@/compare'
 import { parseDate } from '@internationalized/date'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { presetPair, previousWindow, todayYmd, windowLengthDays } from '@/compare'
+import { presetPair, previousWindow, windowLengthDays } from '@/compare'
+import { todayDataTz } from '@/data'
 
 const a = defineModel<CompareWindow>('a', { required: true })
 const b = defineModel<CompareWindow>('b', { required: true })
@@ -29,7 +30,7 @@ const presetKeys: Record<ComparePresetId, string> = {
 
 /** aplicar o par A/B do preset (calendário ou dias) */
 function applyPreset(id: ComparePresetId) {
-  const pair = presetPair(id, todayYmd())
+  const pair = presetPair(id, todayDataTz())
   a.value = pair.a
   b.value = pair.b
 }

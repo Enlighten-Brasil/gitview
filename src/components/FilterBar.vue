@@ -22,7 +22,7 @@ import {
   toggleRepo,
   toggleTeam,
 } from '@/data'
-import { QUICK_RANGES, quickRange } from '@/date'
+import { dataTimezone, QUICK_RANGES, quickRange } from '@/date'
 import { loadTeam, team } from '@/team'
 
 const route = useRoute()
@@ -98,7 +98,8 @@ const quickKeys: Record<QuickRange, string> = {
 }
 
 function applyQuick(kind: QuickRange) {
-  const r = quickRange(kind)
+  // "hoje" no fuso canônico dos dados (issue #308) — idem quickActive abaixo
+  const r = quickRange(kind, new Date(), dataTimezone(stats.value?.timezone))
   setCustomRange(r.from, r.to)
 }
 
@@ -106,7 +107,7 @@ const quickActive = computed<QuickRange | null>(() => {
   if (!isCustomRange())
     return null
   for (const k of QUICK_RANGES) {
-    const r = quickRange(k)
+    const r = quickRange(k, new Date(), dataTimezone(stats.value?.timezone))
     if (filters.dateFrom === r.from && filters.dateTo === r.to)
       return k
   }

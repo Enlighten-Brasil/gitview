@@ -55,6 +55,12 @@ export interface PerAuthorRow extends PerAuthorScopeAxis {
 
 export interface Stats {
   generatedAt: string
+  /**
+   * fuso canônico dos buckets (GITVIEW_TIMEZONE, issue #308) — publicado pelo
+   * coletor. AUSENTE em payloads antigos: a UI cai no fallback explícito
+   * (date.ts#dataTimezone → America/Sao_Paulo, o default do coletor).
+   */
+  timezone?: string
   repos: string[]
   /** repo -> URL web do remote (para links de commit); ausente quando não há remote do GitHub */
   repoUrls?: Record<string, string>
