@@ -55,6 +55,16 @@ const rows = computed(() => {
     : filteredMonthly.value.map(r => ({ author: r.author, period: r.month, commits: r.commits }))
 })
 
+/** intervalo absoluto da semana relativa `index` (1-based) dentro da janela */
+function weekRangeLabel(w: { from: string, to: string }, index: number): string {
+  const start = new Date(`${w.from}T00:00:00Z`)
+  start.setUTCDate(start.getUTCDate() + (index - 1) * 7)
+  const end = new Date(start)
+  end.setUTCDate(end.getUTCDate() + 6)
+  const endYmd = end.toISOString().slice(0, 10)
+  return `${start.toISOString().slice(0, 10)} – ${endYmd > w.to ? w.to : endYmd}`
+}
+
 const option = computed<EChartsOption>(() => {
   // modo Comparar: MESMA forma do painel (barras por semana) com A × B lado a
   // lado por semana relativa + Δ no tooltip — leitura direta da comparação
@@ -71,13 +81,14 @@ const option = computed<EChartsOption>(() => {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
         formatter: (params: unknown) => {
-          const list = params as Array<{ axisValue: string, seriesName: string, value: number }>
+          const list = params as Array<{ axisValue: string, seriesName: string, value: number, dataIndex: number }>
           const va = list.find(p => p.seriesName === labelA)?.value ?? 0
           const vb = list.find(p => p.seriesName === labelB)?.value ?? 0
           const delta = va - vb
           const pct = vb > 0 ? ` (${delta > 0 ? '+' : ''}${Math.round((delta / vb) * 100)}%)` : ''
           const sign = delta > 0 ? '+' : ''
-          return `${list[0]?.axisValue ?? ''}<br/>${labelA}: <b>${va}</b><br/>${labelB}: <b>${vb}</b><br/>Δ ${sign}${delta}${pct}`
+          const week = points[list[0]?.dataIndex ?? 0]?.index ?? 1
+          return `${list[0]?.axisValue ?? ''}<br/>${labelA} (${weekRangeLabel(a, week)}): <b>${va}</b><br/>${labelB} (${weekRangeLabel(b, week)}): <b>${vb}</b><br/>Δ ${sign}${delta}${pct}`
         },
       }),
       legend: { top: 0, textStyle: legendText() },
