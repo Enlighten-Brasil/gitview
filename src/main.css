@@ -56,6 +56,16 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
+/* rótulo compartilhado das seções de cards e tabelas de evolução */
+.cards-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ui-text-dimmed);
+  margin-bottom: 6px;
+}
+
 /* ---------- tabelas nativas com cara do design system ---------- */
 .data-table {
   width: 100%;
