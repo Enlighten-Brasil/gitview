@@ -155,6 +155,8 @@ describe('catálogos', () => {
       'chart.off.footnotePeriod': 'no período · devs com <{min} commits no período são ignorados',
       'chart.off.tierPattern': 'padrão',
       'chart.off.tierSpot': 'pontual',
+      'chart.devs.highlights': 'Destaques do período',
+      'chart.devs.activityMaps': 'Mapas de atividade',
       'chart.evolution.title': 'Evolução por {entity}',
       'chart.evolution.devs': 'Devs',
       'chart.evolution.teams': 'Times',

@@ -81,6 +81,8 @@
   "chart.off.footnotePeriod": "en el período · devs con <{min} commits en el período se ignoran",
   "chart.off.tierPattern": "patrón",
   "chart.off.tierSpot": "puntual",
+  "chart.devs.highlights": "Destacados del período",
+  "chart.devs.activityMaps": "Mapas de actividad",
   "chart.evolution.title": "Evolución por {entity}",
   "chart.evolution.devs": "Devs",
   "chart.evolution.teams": "Equipos",
