@@ -127,15 +127,4 @@ export default antfu(
       '@intlify/vue-i18n/no-unused-keys': 'off',
     },
   },
-  {
-    // chaves de compare.json sem rastreio do plugin: os presets resolvem a
-    // chave por mapa estático (CompareWindowBar.vue), as métricas dos cards por
-    // array de specs (CompareCards.vue) e os cabeçalhos de tabela por prop
-    // key-label (CompareTable.vue) — o plugin não rastreia uso dinâmico;
-    // desligado só nos compare.json. Reavaliar na convenção final (#265)
-    files: ['src/locales/*/compare.json'],
-    rules: {
-      '@intlify/vue-i18n/no-unused-keys': 'off',
-    },
-  },
 )

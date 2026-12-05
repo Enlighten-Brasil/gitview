@@ -30,14 +30,20 @@ export const dailyError = dailyLoader.error
 export const dailyNetworkError = dailyLoader.networkError
 /** HTTP >= 500 do servidor dos dados ≠ rede/sem-arquivo */
 export const dailyServerError = dailyLoader.serverError
+
+// dedupe de chamadas EM VOO: ativar o modo na Visão geral monta vários
+// consumidores; sem isto cada um baixava/parsava o mesmo daily.json
+let inflight: Promise<void> | null = null
+
 export async function loadDaily(force = false): Promise<void> {
+  if (!force && inflight)
+    return inflight
   dailyRequests++
   dailyLoading.value = true
-  try {
-    await dailyLoader.load(force)
-  }
-  finally {
+  inflight = dailyLoader.load(force).finally(() => {
     dailyRequests--
     dailyLoading.value = dailyRequests > 0
-  }
+    inflight = null
+  })
+  return inflight
 }

@@ -41,18 +41,6 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    key: 'compare',
-    label: 'nav.sections.compare',
-    icon: 'i-lucide-arrow-left-right',
-    to: '/compare',
-    subs: [
-      { label: 'nav.subs.compare.resumo', icon: 'i-lucide-scale', hash: 'resumo' },
-      { label: 'nav.subs.compare.graficos', icon: 'i-lucide-chart-line', hash: 'graficos' },
-      { label: 'nav.subs.compare.pessoas', icon: 'i-lucide-users', hash: 'pessoas' },
-      { label: 'nav.subs.compare.repos', icon: 'i-lucide-folder', hash: 'repos' },
-    ],
-  },
-  {
     key: 'teams',
     label: 'nav.sections.teams',
     icon: 'i-lucide-users-round',

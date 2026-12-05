@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { compareMode } from '../compare-mode'
+import { formatCompareDelta } from '../compareCards'
+import { compareResult } from '../compareDashboard'
 import { filteredMonthly, filteredTypes, fixByRepo, nestBySum, stats } from '../data'
 import { fmtDate, fmtInt } from '../format'
 import { daysSinceLastRelease, lastTagLabel, releaseByRepo } from '../releases'
@@ -12,6 +15,16 @@ import TablePanel from './TablePanel.vue'
 const { t } = useI18n({ useScope: 'global' })
 
 const router = useRouter()
+
+// modo Comparar: Δ de commits por repo vs janela B — mesmo critério do
+// DevTable e dos cards, agora também na tabela de repositórios
+const deltaByRepo = computed(() =>
+  compareResult.value ? new Map(compareResult.value.cmp.byRepo.map(e => [e.key, e.commits])) : null,
+)
+
+function deltaCell(repo: string): { text: string, cls: string } {
+  return formatCompareDelta(deltaByRepo.value?.get(repo))
+}
 
 interface RepoRow {
   repo: string
@@ -39,7 +52,8 @@ const rows = computed<RepoRow[]>(() => {
       const fix = fixByRepoMap.get(repo)
       return {
         repo,
-        commits: [...m.values()].reduce((s, v) => s + v, 0),
+        // no modo Comparar, a coluna usa o A dia-preciso (daily), não o mês inteiro
+        commits: deltaByRepo.value ? (deltaByRepo.value.get(repo)?.a ?? 0) : [...m.values()].reduce((s, v) => s + v, 0),
         devs: m.size,
         lastCommit: lastCommitByRepo.get(repo) ?? null,
         lastTag: lastTagLabel(repo),
@@ -82,7 +96,10 @@ function onRowClick(e: MouseEvent, repo: string) {
           <tr>
             <th>{{ t('ui.th.repo') }}</th>
             <th class="num">
-              {{ t('ui.th.commits') }}
+              {{ compareMode.active ? t('ui.th.commitsA') : t('ui.th.commits') }}
+            </th>
+            <th v-if="compareMode.active" class="num">
+              Δ
             </th>
             <th class="num">
               {{ t('ui.th.devs') }}
@@ -110,6 +127,9 @@ function onRowClick(e: MouseEvent, repo: string) {
             </td>
             <td class="num">
               {{ fmtInt(r.commits) }}
+            </td>
+            <td v-if="compareMode.active" class="num" :class="deltaCell(r.repo).cls">
+              {{ deltaCell(r.repo).text }}
             </td>
             <td class="num">
               {{ r.devs }}

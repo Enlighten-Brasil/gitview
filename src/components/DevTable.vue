@@ -3,6 +3,9 @@ import { useToast } from '@nuxt/ui/composables'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { compareMode } from '../compare-mode'
+import { formatCompareDelta } from '../compareCards'
+import { compareResult } from '../compareDashboard'
 import { filters, isBot, stats } from '../data'
 import { fmtDate, fmtInt, fmtRatio } from '../format'
 import TablePanel from './TablePanel.vue'
@@ -49,12 +52,31 @@ const visibleAuthors = computed(() => {
   const rows = (stats.value?.perAuthor ?? []).filter(a => filters.showBots || !isBot(a.author))
   const filtered = selected.length ? rows.filter(r => selected.includes(r.author)) : rows
   return [...filtered].sort((a, b) => {
+    if (sortKey.value === 'commits' && compareMode.active) {
+      const diff = commitsA(a.author) - commitsA(b.author)
+      return sortAsc.value ? diff : -diff
+    }
     const av = a[sortKey.value]
     const bv = b[sortKey.value]
     const cmp = typeof av === 'number' ? av - (bv as number) : String(av).localeCompare(String(bv))
     return sortAsc.value ? cmp : -cmp
   })
 })
+
+// modo Comparar (issue #314): Δ de commits por dev vs janela B — mesma regra
+// dos cards (A = período da sidebar) e da timeline sobreposta
+const deltaByAuthor = computed(() =>
+  compareResult.value ? new Map(compareResult.value.cmp.byAuthor.map(e => [e.key, e.commits])) : null,
+)
+
+function deltaCell(author: string): { text: string, cls: string } {
+  return formatCompareDelta(deltaByAuthor.value?.get(author))
+}
+
+/** commits do período A (daily) — alinha a coluna ao Δ, que é dia-preciso */
+function commitsA(author: string): number {
+  return deltaByAuthor.value?.get(author)?.a ?? 0
+}
 
 /** commits/dia ativo — fonte única da precisão; a tabela formata pt-BR (fmtRatio)
  * e o CSV mantém o ponto decimal pra continuar parseável */
@@ -127,9 +149,12 @@ function exportCsv() {
           <th>{{ t('ui.th.dev') }}</th>
           <th class="num sortable" :aria-sort="ariaSort('commits')">
             <button type="button" class="th-sort" @click="toggleSort('commits')">
-              {{ t('ui.th.commits') }}
+              {{ compareMode.active ? t('ui.th.commitsA') : t('ui.th.commits') }}
               <UIcon v-if="sortKey === 'commits'" :name="sortAsc ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3 shrink-0" />
             </button>
+          </th>
+          <th v-if="compareMode.active" class="num">
+            Δ
           </th>
           <th class="num sortable" :aria-sort="ariaSort('additions')">
             <button type="button" class="th-sort" @click="toggleSort('additions')">
@@ -187,7 +212,10 @@ function exportCsv() {
             </RouterLink>
           </td>
           <td class="num">
-            {{ fmtInt(a.commits) }}
+            {{ compareMode.active && deltaByAuthor ? fmtInt(commitsA(a.author)) : fmtInt(a.commits) }}
+          </td>
+          <td v-if="compareMode.active" class="num" :class="deltaCell(a.author).cls">
+            {{ deltaCell(a.author).text }}
           </td>
           <td class="num add">
             {{ fmtInt(a.additions) }}

@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { useToast } from '@nuxt/ui/composables'
-import { onMounted, ref, watch } from 'vue'
+import { en, es, pt_br } from '@nuxt/ui/locale'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { loadStats, stats, statsNetworkError, statsServerError } from '@/data'
 
-const { t } = useI18n({ useScope: 'global' })
+const { locale, t } = useI18n({ useScope: 'global' })
+
+// locale do Nuxt UI (aria-labels de calendário, dialogs, toasts) acompanha o
+// i18n do app — sem isto o UCalendar fica com 'Event date' em inglês mesmo
+// com os meses em pt-BR
+const uiLocale = computed(() => ({
+  'pt-BR': pt_br,
+  'en-US': en,
+  'es-ES': es,
+}[locale.value] ?? pt_br))
 
 // App raiz só casaroteia: UApp (toasts/popovers do Nuxt UI) + a rota ativa.
 // O shell do dashboard (rail/navbar) é pages/(app)/_parent.vue; o do setup tem
@@ -74,7 +84,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <UApp>
+  <UApp :locale="uiLocale">
     <!-- splash enquanto o guard do boot espera o stats.json (1ª navegação) -->
     <div v-if="!ready" class="flex h-screen items-center justify-center bg-muted" role="status">
       <UIcon name="i-lucide-git-graph" class="size-8 animate-pulse text-primary" />

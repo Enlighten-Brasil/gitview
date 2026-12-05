@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import type { MetricDelta } from '../compare'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { compareCardDelta } from '../compareCards'
+import { compareResult } from '../compareDashboard'
 import { filteredMonthly, filteredTotals, filters, isCustomRange, previousTotals, rangeLabel, stats } from '../data'
 import { fmtCompact } from '../format'
 import { DELTA_FLAT_PCT } from '../thresholds'
@@ -94,6 +97,34 @@ function cardDelta(cur: number, prev: number | undefined, judge: boolean) {
   return { ...d, class: deltaClass(d.dir, judge), tooltip: deltaTooltip.value }
 }
 
+// ---------------------------------------------------------------------------
+// modo Comparar (issue #314): os MESMOS cards da Visão geral, mas com A/B/Δ
+// calculados pelo motor sobre daily.json — A = período atual da sidebar e B =
+// anterior/ano passado/custom. Sem daily.json cai no comportamento anterior
+// (previousTotals), sem exceção.
+// ---------------------------------------------------------------------------
+const comparison = compareResult
+
+/** delta do modo comparar — tooltip com a janela B escolhida */
+function cmpDelta(d: MetricDelta, judge: boolean, windowText: string) {
+  return compareCardDelta(d, judge ? 'judged' : 'neutral', 'compact', value =>
+    t('ui.summaryCards.deltaCompare', { window: windowText, value }))
+}
+
+const compareCards = computed(() => {
+  const c = comparison.value
+  if (!c)
+    return null
+  const w = `${c.b.from} – ${c.b.to}`
+  return [
+    { value: fmtCompact(c.cmp.a.commits), label: t('ui.summaryCards.commits'), icon: 'i-lucide-git-commit-horizontal', color: undefined, delta: cmpDelta(c.cmp.deltas.commits, true, w) },
+    { value: fmtCompact(c.cmp.a.additions), label: t('ui.summaryCards.linesPlus'), icon: 'i-lucide-plus', color: 'text-success', delta: cmpDelta(c.cmp.deltas.additions, false, w) },
+    { value: fmtCompact(c.cmp.a.deletions), label: t('ui.summaryCards.linesMinus'), icon: 'i-lucide-minus', color: 'text-error', delta: cmpDelta(c.cmp.deltas.deletions, false, w) },
+    { value: String(c.cmp.a.authors), label: c.cmp.a.authors === 1 ? t('ui.summaryCards.devOne') : t('ui.summaryCards.devMany'), icon: 'i-lucide-users', color: undefined, delta: cmpDelta(c.cmp.deltas.authors, true, w) },
+    { value: String(c.cmp.a.repos), label: c.cmp.a.repos === 1 ? t('ui.summaryCards.repoOne') : t('ui.summaryCards.repoMany'), icon: 'i-lucide-git-branch', color: undefined, delta: cmpDelta(c.cmp.deltas.repos, true, w) },
+  ]
+})
+
 /** totais históricos em linha discreta (contexto, sem duplicar o grid) */
 const historyLine = computed(() => {
   const tot = stats.value?.totals
@@ -109,7 +140,26 @@ const historyLine = computed(() => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div>
+    <div v-if="comparison">
+      <div class="cards-label">
+        {{ t('ui.summaryCards.compareTitle', { a: `${comparison.a.from} – ${comparison.a.to}`, b: `${comparison.b.from} – ${comparison.b.to}` }) }}
+      </div>
+      <div class="cards-grid">
+        <StatCard
+          v-for="c in compareCards"
+          :key="c.label"
+          :value="c.value"
+          :label="c.label"
+          :icon="c.icon"
+          :color="c.color"
+          :delta="c.delta"
+        />
+      </div>
+      <div class="text-xs text-dimmed mt-2">
+        {{ historyLine }}
+      </div>
+    </div>
+    <div v-else>
       <div class="cards-label">
         {{ t('ui.summaryCards.period', { range: rangeLabel }) }}
       </div>

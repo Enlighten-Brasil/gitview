@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComparePreset } from '@/compare-mode'
 import type { WorkScope } from '@/data'
 import type { QuickRange } from '@/date'
 import type { FilterScope } from '@/router/meta'
@@ -6,22 +7,8 @@ import { parseDate } from '@internationalized/date'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import {
-  filters,
-  isCustomRange,
-  rangeLabel,
-  resetSelection,
-  setAuthors,
-  setCustomRange,
-  setRange,
-  setRepos,
-  setShowBots,
-  setWorkScope,
-  stats,
-  toggleAuthor,
-  toggleRepo,
-  toggleTeam,
-} from '@/data'
+import { compareMode } from '@/compare-mode'
+import { filters, isCustomRange, rangeLabel, resetSelection, setAuthors, setCustomRange, setRange, setRepos, setShowBots, setWorkScope, stats, toggleAuthor, toggleRepo, toggleTeam } from '@/data'
 import { QUICK_RANGES, quickRange } from '@/date'
 import { loadTeam, team } from '@/team'
 
@@ -49,7 +36,7 @@ const showWorkScope = computed(() =>
 // seção Período (issue #210): oculta em /branches (inventário "agora") e em
 // /compare (as janelas A/B vivem na própria página — issue #301) com a mesma
 // guarda dos chips de Escopo acima (o switch "incluir bots" fica nos dois)
-const showPeriod = computed(() => route.meta.section !== 'branches' && route.meta.section !== 'compare')
+const showPeriod = computed(() => route.meta.section !== 'branches')
 
 // valor = dado de negócio; o rótulo vem do catálogo (chave estática por value —
 // uso dinâmico: o gate no-unused-keys não segue t(chave variável))
@@ -144,6 +131,42 @@ function clearCustom() {
   calDraft.value = null
   customOpen.value = false
 }
+// ---------------------------------------------------------------------------
+// modo Comparar (issue #314): A = período atual da sidebar; B = anterior por
+// default, mesmo período do ano passado ou custom (só o custom abre calendário)
+// ---------------------------------------------------------------------------
+const comparePresets: readonly ComparePreset[] = ['previous', 'lastYear', 'custom']
+const comparePresetKeys: Record<ComparePreset, string> = {
+  previous: 'filters.compare.previous',
+  lastYear: 'filters.compare.lastYear',
+  custom: 'filters.compare.custom',
+}
+function toggleCompare() {
+  compareMode.active = !compareMode.active
+}
+
+// calendário do B custom — mesmo padrão do range custom acima (draft local)
+const compareCalOpen = ref(false)
+const compareCalDraft = ref<CalRange | null>(null)
+watch(compareCalOpen, (open) => {
+  if (open) {
+    compareCalDraft.value = {
+      start: compareMode.custom ? parseDate(compareMode.custom.from) : undefined,
+      end: compareMode.custom ? parseDate(compareMode.custom.to) : undefined,
+    }
+  }
+})
+function onCompareCalRange(v: CalRange | null) {
+  compareCalDraft.value = v
+  const from = v?.start?.toString()
+  const to = v?.end?.toString()
+  if (from && to) {
+    compareMode.custom = { from, to }
+    compareMode.preset = 'custom'
+    compareCalOpen.value = false
+  }
+}
+
 const visibleAuthors = computed(() =>
   (stats.value?.authors ?? []).filter(a => filters.showBots || !a.bot),
 )
@@ -252,6 +275,52 @@ function clearList(list: ListKey) {
         </div>
       </template>
       <USwitch v-if="showBots" :model-value="filters.showBots" :label="t('filters.bots')" size="sm" class="mt-1" @update:model-value="setShowBots" />
+    </section>
+
+    <!-- modo Comparar (issue #314): um toggle + chips; sem calendários duplos -->
+    <section v-if="showPeriod" class="flex flex-col gap-2">
+      <span class="filter-label flex items-center gap-1.5">
+        <UIcon name="i-lucide-arrow-left-right" class="size-3.5" />
+        {{ t('filters.compare.title') }}
+      </span>
+      <div class="flex flex-wrap gap-1.5">
+        <UButton
+          size="xs"
+          :color="compareMode.active ? 'primary' : 'neutral'"
+          :variant="compareMode.active ? 'soft' : 'outline'"
+          :aria-pressed="compareMode.active"
+          @click="toggleCompare"
+        >
+          {{ t('filters.compare.toggle') }}
+        </UButton>
+        <template v-if="compareMode.active">
+          <UButton
+            v-for="p in comparePresets"
+            :key="p"
+            size="xs"
+            :color="compareMode.preset === p ? 'primary' : 'neutral'"
+            :variant="compareMode.preset === p ? 'soft' : 'outline'"
+            :aria-pressed="compareMode.preset === p"
+            @click="compareMode.preset = p"
+          >
+            {{ t(comparePresetKeys[p]) }}
+          </UButton>
+          <UPopover v-if="compareMode.preset === 'custom'" v-model:open="compareCalOpen" :ui="{ content: 'w-auto p-3' }">
+            <UButton size="xs" icon="i-lucide-calendar-range" color="neutral" variant="soft">
+              {{ compareMode.custom ? `${compareMode.custom.from} – ${compareMode.custom.to}` : t('filters.compare.pick') }}
+            </UButton>
+            <template #content>
+              <UCalendar
+                :model-value="compareCalDraft"
+                range
+                :week-starts-on="1"
+                :locale="locale"
+                @update:model-value="onCompareCalRange"
+              />
+            </template>
+          </UPopover>
+        </template>
+      </div>
     </section>
 
     <!-- chips de escopo de trabalho (issue #129) — ver showWorkScope no script:
