@@ -84,7 +84,9 @@ export function prsForWindow(
     if (inWindow(dayOf(pr.createdAt), w))
       opened++
     for (const r of pr.reviews) {
-      if (inWindow(dayOf(r.submittedAt), w))
+      // mesma regra canônica de reviewsByDev: sem self-review e sem bots —
+      // antes o KPI de reviews incluía CodeRabbit/Copilot e inflava o total
+      if (r.author !== pr.author && !isBot(r.author) && inWindow(dayOf(r.submittedAt), w))
         reviews++
     }
   }

@@ -62,7 +62,7 @@ describe('prsForWindow', () => {
     const isBot = (login: string): boolean => login === 'codecov'
     const m = prsForWindow(prs, W, undefined, isBot)
     expect(m.mergedWithoutReview).toBe(3) // sem review, própria e bot
-    expect(m.reviews).toBe(3) // os três PRs com review submeteram na janela
+    expect(m.reviews).toBe(1) // KPI canônico: só a review externa não-bot (Beto)
   })
 
   it('reviews contam pelo submittedAt e o predicado vale para PRs e reviews', () => {
@@ -81,6 +81,23 @@ describe('prsForWindow', () => {
     const m = prsForWindow(prs, W, x => x.repo === 'api')
     expect(m.reviews).toBe(1)
     expect(m.merged).toBe(1)
+  })
+
+  it('reviews do KPI excluem self-review e bots (regra canônica de reviewsByDev)', () => {
+    const prs = [
+      pr({
+        createdAt: '2026-03-01T00:00:00Z',
+        mergedAt: '2026-03-02T00:00:00Z',
+        reviews: [
+          { author: 'Ana', state: 'APPROVED', submittedAt: '2026-03-01T12:00:00Z' }, // self-review: fora
+          { author: 'robot[bot]', state: 'APPROVED', submittedAt: '2026-03-01T13:00:00Z' }, // bot: fora
+          { author: 'Beto', state: 'APPROVED', submittedAt: '2026-03-01T14:00:00Z' }, // válida
+        ],
+      }),
+    ]
+    const m = prsForWindow(prs, W, undefined, login => login.includes('bot'))
+    expect(m.reviews).toBe(1)
+    expect(m.mergedWithoutReview).toBe(0)
   })
 })
 
