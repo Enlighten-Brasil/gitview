@@ -1,5 +1,5 @@
 import type { MetricDelta } from './compare'
-import { fmtCompact, fmtRatio } from './format'
+import { fmtCompact, fmtInt, fmtRatio } from './format'
 import { DELTA_FLAT_PCT } from './thresholds'
 
 export type CompareCardFormat = 'compact' | 'int' | 'decimal' | 'percent'
@@ -22,6 +22,16 @@ export function isNewCompareMetric(format: CompareCardFormat, a: number, b: numb
 }
 
 /** delta visual do StatCard; a tradução do tooltip recebe o valor já formatado */
+/** célula Δ das tabelas (dev/repo): sinal + % quando B>0; '—' sem dado */
+export function formatCompareDelta(delta?: MetricDelta): { text: string, cls: string } {
+  if (!delta)
+    return { text: '—', cls: 'text-dimmed' }
+  const cls = delta.delta > 0 ? 'text-success' : delta.delta < 0 ? 'text-error' : 'text-dimmed'
+  const sign = delta.delta > 0 ? '+' : ''
+  const pct = delta.pct != null ? ` (${delta.pct > 0 ? '+' : ''}${Math.round(delta.pct * 100)}%)` : ''
+  return { text: `${sign}${fmtInt(delta.delta)}${pct}`, cls }
+}
+
 export function compareCardDelta(
   delta: MetricDelta,
   tone: CompareCardTone,

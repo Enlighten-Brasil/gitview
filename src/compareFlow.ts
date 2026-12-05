@@ -13,6 +13,8 @@
 import type { CompareWindow, MetricDelta } from './compare'
 import type { MonthlyTypeRow, PullRequest, ReleaseTag } from './types'
 import { inWindow, metricDelta } from './compare'
+import { median } from './format'
+import { cycleHours, hasExternalReview } from './prRules'
 
 /** predicado de seleção de PR (repo/autor/bots — injetado pela UI) */
 export type PrPredicate = (pr: PullRequest) => boolean
@@ -52,23 +54,9 @@ export interface FlowCompare {
   types: { key: string, a: number, b: number }[]
 }
 
-/** mediana de uma lista (null vazia) — mesmo cálculo do github.ts */
-function median(xs: number[]): number | null {
-  if (xs.length === 0)
-    return null
-  const s = [...xs].sort((x, y) => x - y)
-  const mid = s.length >> 1
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
-}
-
 /** dia (YYYY-MM-DD) de um instante ISO — sem round-trip de fuso */
 function dayOf(iso: string): string {
   return iso.slice(0, 10)
-}
-
-/** cycle time em horas (criação → merge) — regra do github.ts */
-function cycleHours(pr: PullRequest): number {
-  return (new Date(pr.mergedAt ?? '').getTime() - new Date(pr.createdAt).getTime()) / 3_600_000
 }
 
 /** métricas de PR de uma janela (linhas cruas; predicado opcional) */
@@ -90,7 +78,7 @@ export function prsForWindow(
       merged++
       cycles.push(cycleHours(pr))
       // sem review de OUTRA pessoa não-bot — mesma regra do github.ts
-      if (!pr.reviews.some(r => r.author !== pr.author && !isBot(r.author)))
+      if (!hasExternalReview(pr, isBot))
         mergedWithoutReview++
     }
     if (inWindow(dayOf(pr.createdAt), w))
@@ -100,7 +88,7 @@ export function prsForWindow(
         reviews++
     }
   }
-  return { merged, opened, cycleMedianHours: median(cycles), reviews, mergedWithoutReview }
+  return { merged, opened, cycleMedianHours: cycles.length ? median(cycles) : null, reviews, mergedWithoutReview }
 }
 
 /** métricas de release de uma janela — prerelease fica de fora (cadência de produção) */

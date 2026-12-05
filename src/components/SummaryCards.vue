@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { MetricDelta } from '../compare'
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { compareWindows, todayYmd } from '../compare'
-import { compareMode, currentWindowNow, windowB } from '../compare-mode'
-import { authorSelected, daily, filteredMonthly, filteredTotals, filters, isBot, isCustomRange, loadDaily, previousTotals, rangeLabel, repoSelected, scopeMatches, stats } from '../data'
+import { compareCardDelta } from '../compareCards'
+import { compareResult } from '../compareDashboard'
+import { filteredMonthly, filteredTotals, filters, isCustomRange, previousTotals, rangeLabel, stats } from '../data'
 import { fmtCompact } from '../format'
 import { DELTA_FLAT_PCT } from '../thresholds'
 import StatCard from './StatCard.vue'
@@ -103,33 +103,12 @@ function cardDelta(cur: number, prev: number | undefined, judge: boolean) {
 // anterior/ano passado/custom. Sem daily.json cai no comportamento anterior
 // (previousTotals), sem exceção.
 // ---------------------------------------------------------------------------
-watch(() => compareMode.active, (v) => {
-  if (v)
-    void loadDaily()
-}, { immediate: true })
-
-const comparison = computed(() => {
-  if (!compareMode.active || !daily.value)
-    return null
-  const a = currentWindowNow(todayYmd())
-  const b = windowB(a, compareMode.preset, compareMode.custom)
-  const cmp = compareWindows(daily.value, a, b, r =>
-    repoSelected(r.repo) && authorSelected(r.author, isBot(r.author)) && scopeMatches(r))
-  return { a, b, cmp }
-})
+const comparison = compareResult
 
 /** delta do modo comparar — tooltip com a janela B escolhida */
 function cmpDelta(d: MetricDelta, judge: boolean, windowText: string) {
-  if (d.pct == null)
-    return undefined
-  const pct = Math.round(d.pct * 100)
-  const dir = pct > DELTA_FLAT_PCT ? 'up' as const : pct < -DELTA_FLAT_PCT ? 'down' as const : 'flat' as const
-  return {
-    pct: Math.abs(pct),
-    dir,
-    class: deltaClass(dir, judge),
-    tooltip: t('ui.summaryCards.deltaCompare', { window: windowText, value: fmtCompact(d.b) }),
-  }
+  return compareCardDelta(d, judge ? 'judged' : 'neutral', 'compact', value =>
+    t('ui.summaryCards.deltaCompare', { window: windowText, value }))
 }
 
 const compareCards = computed(() => {

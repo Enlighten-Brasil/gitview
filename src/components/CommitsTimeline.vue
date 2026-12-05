@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { EChartsOption } from 'echarts'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nestBySum } from '../aggregations'
-import { axisLabel, chartPalette, legendText, PALETTE, splitLine, tooltipBase } from '../chartTheme'
-import { todayYmd } from '../compare'
-import { compareMode, currentWindowNow, windowB } from '../compare-mode'
+import { axisLabel, chartPalette, legendText, splitLine, tooltipBase } from '../chartTheme'
+import { compareMode } from '../compare-mode'
+import { compareAB, dailyRowPredicate } from '../compareDashboard'
 import { relativeWeeklyCommits } from '../compareSeries'
-import { authorSelected, daily, filteredMonthly, filteredWeekly, inPeriodMonth, isBot, loadDaily, repoSelected, scopeMatches, stats } from '../data'
+import { daily, filteredMonthly, filteredWeekly, inPeriodMonth, scopeMatches, stats } from '../data'
 import ChartPanel from './ChartPanel.vue'
 
 /**
@@ -20,13 +20,6 @@ import ChartPanel from './ChartPanel.vue'
 const props = defineProps<{ author?: string }>()
 
 const granularity = ref<'week' | 'month'>('week')
-
-// modo Comparar (issue #314): a MESMA timeline passa a sobrepor A × B diário
-// (alinhada pelo dia relativo) — sem mudar o painel, só o que ele mostra
-watch(() => compareMode.active, (v) => {
-  if (v)
-    void loadDaily()
-}, { immediate: true })
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -69,14 +62,12 @@ const option = computed<EChartsOption>(() => {
   // modo Comparar: MESMA forma do painel (barras por semana) com A × B lado a
   // lado por semana relativa + Δ no tooltip — leitura direta da comparação
   if (compareMode.active && daily.value) {
-    const a = currentWindowNow(todayYmd())
-    const b = windowB(a, compareMode.preset, compareMode.custom)
-    const points = relativeWeeklyCommits(daily.value, a, b, r =>
-      repoSelected(r.repo) && authorSelected(r.author, isBot(r.author)) && scopeMatches(r))
+    const { a, b } = compareAB.value
+    const points = relativeWeeklyCommits(daily.value, a, b, dailyRowPredicate(props.author))
     const labelA = t('chart.compare.a')
     const labelB = t('chart.compare.b')
     return {
-      color: PALETTE,
+      color: chartPalette(),
       tooltip: tooltipBase({
         trigger: 'axis',
         axisPointer: { type: 'shadow' },

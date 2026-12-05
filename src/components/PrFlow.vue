@@ -3,9 +3,9 @@ import type { EChartsOption } from 'echarts'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { axisLabel, ct, legendText, splitLine, tooltipBase } from '../chartTheme'
-import { todayYmd } from '../compare'
-import { compareMode, currentWindowNow, windowB } from '../compare-mode'
-import { compareFlow } from '../compareFlow'
+import { compareMode } from '../compare-mode'
+import { compareAB } from '../compareDashboard'
+import { prsForWindow } from '../compareFlow'
 import { lastNWeekKeys } from '../data'
 import { fmtDuration, fmtInt } from '../format'
 import { authorSelected, ghIsBot, ghName, github, medianCycleHours, mergedPrs, mergedWithoutReview, openPrs, repoSelected } from '../github'
@@ -38,11 +38,12 @@ const flow = computed(() => weeklyPrFlow(selectedPrs.value, weeks))
 const flowCmp = computed(() => {
   if (!compareMode.active || !github.value)
     return null
-  const a = currentWindowNow(todayYmd())
-  const b = windowB(a, compareMode.preset, compareMode.custom)
-  const prPred = (pr: { repo: string, author: string }): boolean =>
-    repoSelected(pr.repo) && authorSelected(ghName(pr.author), ghIsBot(pr.author))
-  return { a, b, cmp: compareFlow(github.value.prs, [], [], a, b, prPred, ghIsBot) }
+  const { a, b } = compareAB.value
+  // reutiliza selectedPrs (mesmo recorte da sparkline) em vez de outro prPred
+  return {
+    a: prsForWindow(selectedPrs.value, a, undefined, ghIsBot),
+    b: prsForWindow(selectedPrs.value, b, undefined, ghIsBot),
+  }
 })
 
 /** delta do KPI de fluxo: % com sinal; null vira '' (sem badge) */
@@ -65,7 +66,7 @@ const kpis = computed(() => {
       { value: t('ui.pct', { n: mergedWithoutReview.value.pct }), label: t('ui.prFlow.noReview'), delta: null },
     ]
   }
-  const m = c.cmp
+  const m = c
   return [
     { value: fmtInt(openPrs.value.length), label: t('ui.prFlow.open'), delta: null },
     { value: fmtInt(m.a.merged), label: t('ui.prFlow.merged'), delta: kpiDelta(m.a.merged, m.b.merged) },

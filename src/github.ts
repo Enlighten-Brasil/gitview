@@ -4,6 +4,7 @@ import { getOrCreate } from './collections'
 import { authorSelected, inPeriodDay, repoSelected } from './filters-core'
 import { daysSince, fmtDuration, median } from './format'
 import { defineLoader } from './loader'
+import { cycleHours, hasExternalReview } from './prRules'
 import { isMergedPr } from './types'
 
 // compat: median/fmtDuration mudaram para ./format (issue #32) — reexportados
@@ -52,11 +53,6 @@ export const openAging = computed(() =>
     .map(pr => ({ ...pr, ageDays: daysSince(pr.createdAt) }))
     .sort((a, b) => b.ageDays - a.ageDays),
 )
-
-/** cycle time em horas (criação -> merge) */
-function cycleHours(pr: MergedPr): number {
-  return (new Date(pr.mergedAt).getTime() - new Date(pr.createdAt).getTime()) / 3_600_000
-}
 
 export const medianCycleHours = computed(() => median(mergedPrs.value.map(cycleHours)))
 
@@ -128,9 +124,7 @@ export const reviewShareByRepo = computed<RepoReviewShare[]>(() => {
 
 /** mergeados sem nenhuma review de outra pessoa */
 export const mergedWithoutReview = computed(() => {
-  const noReview = mergedPrs.value.filter(pr =>
-    !pr.reviews.some(r => r.author !== pr.author && !ghIsBot(r.author)),
-  )
+  const noReview = mergedPrs.value.filter(pr => !hasExternalReview(pr, ghIsBot))
   const pct = mergedPrs.value.length ? Math.round((noReview.length / mergedPrs.value.length) * 100) : 0
   return { count: noReview.length, pct }
 })

@@ -86,14 +86,21 @@ export function relativeWeeklyCommits(
   b: CompareWindow,
   pred?: RowPredicate,
 ): RelativePoint[] {
-  const sa = dailyCommits(rows, a, pred)
-  const sb = dailyCommits(rows, b, pred)
-  const n = Math.ceil(Math.max(sa.length, sb.length) / 7)
-  const out: RelativePoint[] = []
-  for (let w = 0; w < n; w++) {
-    const sum = (s: DayPoint[]): number =>
-      s.slice(w * 7, w * 7 + 7).reduce((acc, d) => acc + d.commits, 0)
-    out.push({ index: w + 1, a: sum(sa), b: sum(sb) })
+  // um único loop: acumula direto na semana relativa, sem materializar as
+  // séries diárias de A e B (cleanup de eficiência da revisão sistêmica)
+  const n = Math.ceil(Math.max(windowLengthDays(a), windowLengthDays(b)) / 7)
+  const accA = Array.from({ length: n }).fill(0) as number[]
+  const accB = Array.from({ length: n }).fill(0) as number[]
+  const startA = new Date(`${a.from}T00:00:00Z`).getTime()
+  const startB = new Date(`${b.from}T00:00:00Z`).getTime()
+  for (const r of rows) {
+    if (pred && !pred(r))
+      continue
+    const day = new Date(`${r.day}T00:00:00Z`).getTime()
+    if (inWindow(r.day, a))
+      accA[Math.floor((day - startA) / 864e5 / 7)] += r.commits
+    if (inWindow(r.day, b))
+      accB[Math.floor((day - startB) / 864e5 / 7)] += r.commits
   }
-  return out
+  return Array.from({ length: n }, (_, i) => ({ index: i + 1, a: accA[i], b: accB[i] }))
 }

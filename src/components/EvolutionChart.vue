@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { EChartsOption } from 'echarts'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { axisLabel, legendText, PALETTE, splitLine, tooltipBase } from '../chartTheme'
+import { axisLabel, chartPalette, legendText, splitLine, tooltipBase } from '../chartTheme'
 import { filteredMonthly, filteredWeekly } from '../data'
 import { buildEvolution } from '../evolution'
 import { loadTeam, team } from '../team'
@@ -19,8 +19,10 @@ const entity = ref<'dev' | 'team'>('dev')
 const granularity = ref<'week' | 'month'>('week')
 const topN = ref(5)
 
-onMounted(() => {
-  void loadTeam()
+// team.json só quando o modo Times é escolhido (a FilterBar já carrega em /devs)
+watch(entity, (v) => {
+  if (v === 'team')
+    void loadTeam()
 })
 
 const sourceRows = computed(() =>
@@ -44,7 +46,7 @@ const title = computed(() => t('chart.evolution.title', {
 }))
 
 const option = computed<EChartsOption>(() => ({
-  color: PALETTE,
+  color: chartPalette(),
   tooltip: tooltipBase({ trigger: 'axis', axisPointer: { type: 'line' } }),
   legend: { type: 'scroll', top: 0, textStyle: legendText() },
   grid: { left: 50, right: 20, top: 40, bottom: 40 },
