@@ -15,7 +15,7 @@
   "filters.compare.toggle": "Comparar",
   "filters.compare.previous": "Período anterior",
   "filters.compare.lastYear": "Mismo período del año pasado",
-  "filters.compare.custom": "Personalizado",
+  "filters.compare.custom": "Otro período",
   "filters.compare.pick": "Elegir ventana B",
   "filters.custom": "Personalizado",
   "filters.from": "de",

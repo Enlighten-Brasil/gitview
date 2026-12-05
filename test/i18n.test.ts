@@ -315,7 +315,7 @@ describe('catálogos', () => {
       'filters.compare.toggle': 'Comparar',
       'filters.compare.previous': 'Período anterior',
       'filters.compare.lastYear': 'Mesmo período do ano passado',
-      'filters.compare.custom': 'Personalizado',
+      'filters.compare.custom': 'Outro período',
       'filters.compare.pick': 'Escolher janela B',
       'filters.custom': 'Personalizado',
       'filters.from': 'de',
