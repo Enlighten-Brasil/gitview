@@ -11,6 +11,7 @@
   "ui.th.files": "files",
   "ui.th.diff": "+/−",
   "ui.th.dev": "Dev",
+  "ui.th.commitsA": "commits (A)",
   "ui.th.commits": "commits",
   "ui.th.additions": "+ lines",
   "ui.th.deletions": "− lines",

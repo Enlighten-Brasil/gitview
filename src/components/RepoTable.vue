@@ -52,7 +52,8 @@ const rows = computed<RepoRow[]>(() => {
       const fix = fixByRepoMap.get(repo)
       return {
         repo,
-        commits: [...m.values()].reduce((s, v) => s + v, 0),
+        // no modo Comparar, a coluna usa o A dia-preciso (daily), não o mês inteiro
+        commits: deltaByRepo.value ? (deltaByRepo.value.get(repo)?.a ?? 0) : [...m.values()].reduce((s, v) => s + v, 0),
         devs: m.size,
         lastCommit: lastCommitByRepo.get(repo) ?? null,
         lastTag: lastTagLabel(repo),
@@ -95,7 +96,7 @@ function onRowClick(e: MouseEvent, repo: string) {
           <tr>
             <th>{{ t('ui.th.repo') }}</th>
             <th class="num">
-              {{ t('ui.th.commits') }}
+              {{ compareMode.active ? t('ui.th.commitsA') : t('ui.th.commits') }}
             </th>
             <th v-if="compareMode.active" class="num">
               Δ

@@ -52,6 +52,10 @@ const visibleAuthors = computed(() => {
   const rows = (stats.value?.perAuthor ?? []).filter(a => filters.showBots || !isBot(a.author))
   const filtered = selected.length ? rows.filter(r => selected.includes(r.author)) : rows
   return [...filtered].sort((a, b) => {
+    if (sortKey.value === 'commits' && compareMode.active) {
+      const diff = commitsA(a.author) - commitsA(b.author)
+      return sortAsc.value ? diff : -diff
+    }
     const av = a[sortKey.value]
     const bv = b[sortKey.value]
     const cmp = typeof av === 'number' ? av - (bv as number) : String(av).localeCompare(String(bv))
@@ -67,6 +71,11 @@ const deltaByAuthor = computed(() =>
 
 function deltaCell(author: string): { text: string, cls: string } {
   return formatCompareDelta(deltaByAuthor.value?.get(author))
+}
+
+/** commits do período A (daily) — alinha a coluna ao Δ, que é dia-preciso */
+function commitsA(author: string): number {
+  return deltaByAuthor.value?.get(author)?.a ?? 0
 }
 
 /** commits/dia ativo — fonte única da precisão; a tabela formata pt-BR (fmtRatio)
@@ -140,7 +149,7 @@ function exportCsv() {
           <th>{{ t('ui.th.dev') }}</th>
           <th class="num sortable" :aria-sort="ariaSort('commits')">
             <button type="button" class="th-sort" @click="toggleSort('commits')">
-              {{ t('ui.th.commits') }}
+              {{ compareMode.active ? t('ui.th.commitsA') : t('ui.th.commits') }}
               <UIcon v-if="sortKey === 'commits'" :name="sortAsc ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3 shrink-0" />
             </button>
           </th>
@@ -203,7 +212,7 @@ function exportCsv() {
             </RouterLink>
           </td>
           <td class="num">
-            {{ fmtInt(a.commits) }}
+            {{ compareMode.active && deltaByAuthor ? fmtInt(commitsA(a.author)) : fmtInt(a.commits) }}
           </td>
           <td v-if="compareMode.active" class="num" :class="deltaCell(a.author).cls">
             {{ deltaCell(a.author).text }}

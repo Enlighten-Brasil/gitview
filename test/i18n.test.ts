@@ -508,6 +508,7 @@ describe('catálogos', () => {
       'ui.th.files': 'arquivos',
       'ui.th.diff': '+/−',
       'ui.th.dev': 'Dev',
+      'ui.th.commitsA': 'commits (A)',
       'ui.th.commits': 'commits',
       'ui.th.additions': '+ linhas',
       'ui.th.deletions': '− linhas',
