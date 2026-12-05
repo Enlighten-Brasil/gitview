@@ -64,24 +64,62 @@ export type QuickRange = 'd7' | 'thisWeek' | 'lastWeek'
 
 export const QUICK_RANGES: readonly QuickRange[] = ['d7', 'thisWeek', 'lastWeek']
 
-/** YYYY-MM-DD a partir dos componentes UTC de uma data */
+/** YYYY-MM-DD a partir dos componentes UTC de uma data (aritmética de janelas) */
 export function ymd(d: Date): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
 }
 
-/** janela {from, to} (YYYY-MM-DD) de um atalho — 'd7' = hoje-6..hoje; semanas = seg..dom */
-export function quickRange(kind: QuickRange, now: Date = new Date()): { from: string, to: string } {
-  if (kind === 'd7') {
-    const from = new Date(now)
-    from.setUTCDate(from.getUTCDate() - 6)
-    return { from: ymd(from), to: ymd(now) }
+/**
+ * Fuso canônico dos dados (issue #308): os buckets de daily.json/stats.json
+ * são calculados em GITVIEW_TIMEZONE (coletor), mas a UI derivava "hoje" pelos
+ * componentes UTC — entre 21h e 23h59 em São Paulo o dia já era o UTC
+ * seguinte e as janelas deslocavam 1 dia. Agora "hoje" vem do INSTANTE no
+ * fuso canônico publicado em stats.json (`timezone`), com fallback explícito
+ * para payloads antigos sem o metadado: o default do coletor (São Paulo).
+ */
+export const FALLBACK_TZ = 'America/Sao_Paulo'
+
+/** fuso canônico dos dados: metadado do coletor válido, senão o fallback explícito */
+export function dataTimezone(meta?: string | null): string {
+  if (meta) {
+    try {
+      // valida o nome IANA sem efeito colateral (payload pode ser editado à mão)
+      new Intl.DateTimeFormat('en-CA', { timeZone: meta }).resolvedOptions()
+      return meta
+    }
+    catch {
+      // nome inválido cai no fallback, nunca estoura na UI
+    }
   }
-  const key = isoWeekKey(now)
+  return FALLBACK_TZ
+}
+
+/** YYYY-MM-DD do instante `now` no fuso `tz` (Intl — sem aritmética de fuso) */
+export function ymdIn(tz: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now)
+}
+
+/** YYYY-MM-DD ± n dias (aritmética UTC da string canônica — sem fuso) */
+function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+/** janela {from, to} (YYYY-MM-DD) de um atalho — 'd7' = hoje-6..hoje; semanas = seg..dom */
+export function quickRange(kind: QuickRange, now: Date = new Date(), tz: string = FALLBACK_TZ): { from: string, to: string } {
+  // "hoje" no fuso canônico dos dados (issue #308) — a aritmética seguinte é
+  // de dia-calendário sobre a string canônica, sem mais conversões de fuso
+  const today = ymdIn(tz, now)
+  if (kind === 'd7')
+    return { from: addDays(today, -6), to: today }
+  // meio-dia UTC ancora a semana ISO sem cair no dia vizinho em nenhum fuso
+  const key = isoWeekKey(new Date(`${today}T12:00:00Z`))
   const base = kind === 'lastWeek' ? isoWeekKeyBefore(key, 1) : key
   const monday = base ? isoWeekMonday(base) : null
   if (!monday) // não deve acontecer — isoWeekKey sempre gera chave válida
-    return { from: ymd(now), to: ymd(now) }
+    return { from: today, to: today }
   const sunday = new Date(monday)
   sunday.setUTCDate(monday.getUTCDate() + 6)
-  return { from: ymd(monday), to: ymd(sunday) }
+  return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) }
 }

@@ -18,7 +18,7 @@
  * podem).
  */
 import type { DailyRow } from './types'
-import { ymd } from './date'
+import { FALLBACK_TZ, ymd, ymdIn } from './date'
 
 /** janela de dias inclusiva [from, to], YYYY-MM-DD */
 export interface CompareWindow {
@@ -94,11 +94,13 @@ function parseDay(day: string): Date | null {
 }
 
 /**
- * "hoje" canônico em YYYY-MM-DD pelos componentes UTC — mesma convenção do
- * quickRange/isoWeekKey (date.ts), sem divergência dos atalhos da sidebar.
+ * "hoje" canônico em YYYY-MM-DD — o INSTANTE `now` visto no fuso canônico dos
+ * dados (issue #308, mesma convenção do quickRange): entre 21h e 23h59 em
+ * São Paulo o dia UTC já virou, mas os buckets do daily.json ainda estão no
+ * dia anterior. `tz` vem de date.ts#dataTimezone (metadado do coletor).
  */
-export function todayYmd(now: Date = new Date()): string {
-  return ymd(now)
+export function todayYmd(now: Date = new Date(), tz: string = FALLBACK_TZ): string {
+  return ymdIn(tz, now)
 }
 
 /** recorte herdado da sidebar: agregados mensais incluem o mês inteiro do cutoff */
