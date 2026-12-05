@@ -62,6 +62,7 @@ export {
   stats,
   statsNetworkError,
   statsServerError,
+  todayDataTz,
   toggleAuthor,
   toggleCustomRange,
   toggleRepo,

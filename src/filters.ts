@@ -9,6 +9,7 @@
 import type { WorkScope } from './filters-core'
 import type { CommitRow, ProgressScope, Stats } from './types'
 import { computed } from 'vue'
+import { dataTimezone, ymdIn } from './date'
 import { authorSelected, filters, inPeriodMonth, isCustomRange, repoSelected } from './filters-core'
 import { fmtDate } from './format'
 import { getComposer } from './i18n'
@@ -25,6 +26,17 @@ export const statsNetworkError = statsLoader.networkError
 // erro de SERVIDOR (HTTP >= 500) do último load (≠ rede/sem-arquivo) — idem
 export const statsServerError = statsLoader.serverError
 export const loadStats = statsLoader.load
+
+/**
+ * "hoje" no fuso canônico dos dados (issue #308) — o instante atual visto no
+ * fuso que o coletor usou nos buckets (metadado `stats.timezone`), com
+ * fallback explícito para payloads antigos. É o "today" dos atalhos da
+ * sidebar e do comparativo; a aritmética das janelas continua em
+ * dia-calendário sobre as strings canônicas.
+ */
+export function todayDataTz(now: Date = new Date()): string {
+  return ymdIn(dataTimezone(stats.value?.timezone), now)
+}
 
 /** commits recentes (últimos 100/autor) — carregado sob demanda pela página do dev */
 const commitsLoader = defineLoader<CommitRow[]>('commits.json', {

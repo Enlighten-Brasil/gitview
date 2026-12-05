@@ -729,6 +729,8 @@ async function main() {
 
   const stats = {
     generatedAt: new Date().toISOString(),
+    // fuso canônico dos buckets p/ a UI derivar "hoje" coerente (issue #308)
+    timezone: CANON_TZ,
     repos: repos.map(r => r.name),
     repoUrls: Object.fromEntries(
       repos.map(r => [r.name, repoWebUrl(r.path)]).filter(([, url]) => url != null),
