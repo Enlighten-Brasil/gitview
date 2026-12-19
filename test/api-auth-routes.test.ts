@@ -44,7 +44,7 @@ function fake(overrides: Partial<Config> = {}): Fake {
     pollDevice: async () => f.device as never,
     saveConfig: patch => f.saved.push(patch),
     reposRoot: () => '/repos',
-    discover: () => [{ name: 'en-admin' }, { name: 'en-space' }],
+    discover: () => [{ name: 'demo-api' }, { name: 'demo-web' }],
     hasData: () => true,
     resolvedRefs: async () => f.refs,
   }
@@ -58,7 +58,7 @@ function call(f: Fake, method: string, path: string, body: Record<string, unknow
 
 describe('gET /api/status', () => {
   it('devolve o contrato completo com auth, sem resolvedRefs por padrão', async () => {
-    const f = fake({ githubOrg: 'Enlighten-Brasil', defaultRepos: ['en-admin'], productionRef: 'main', integrationRefs: ['develop'], githubToken: 'gho_x' })
+    const f = fake({ githubOrg: 'Enlighten-Brasil', defaultRepos: ['demo-api'], productionRef: 'main', integrationRefs: ['develop'], githubToken: 'gho_x' })
     f.auth = { token: 'gho_x', via: 'token (.env)' }
     const res = await call(f, 'GET', '/api/status')
     expect(res.status).toBe(200)
@@ -66,10 +66,10 @@ describe('gET /api/status', () => {
       auth: { login: 'ana', via: 'token (.env)' },
       oauthConfigured: true,
       reposRoot: '/repos',
-      repos: ['en-admin', 'en-space'],
+      repos: ['demo-api', 'demo-web'],
       hasData: true,
       defaultOrg: 'Enlighten-Brasil',
-      defaultRepos: ['en-admin'],
+      defaultRepos: ['demo-api'],
       productionRef: 'main',
       integrationRefs: ['develop'],
     })
@@ -77,7 +77,7 @@ describe('gET /api/status', () => {
 
   it('?refs=1 acrescenta resolvedRefs (chama o resolvedor)', async () => {
     const f = fake()
-    f.refs = [{ name: 'en-admin', production: 'main', integration: ['develop'], productionFallback: false }]
+    f.refs = [{ name: 'demo-api', production: 'main', integration: ['develop'], productionFallback: false }]
     const res = await call(f, 'GET', '/api/status', null, 'refs=1')
     expect((res.body as { resolvedRefs: unknown }).resolvedRefs).toEqual(f.refs)
   })

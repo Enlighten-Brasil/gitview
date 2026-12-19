@@ -32,7 +32,7 @@ describe('normalizePath', () => {
 
 describe('matchPath', () => {
   it('casa estático e captura :param', () => {
-    expect(matchPath('/api/repos/:id', '/api/repos/en-space')).toEqual({ id: 'en-space' })
+    expect(matchPath('/api/repos/:id', '/api/repos/demo-web')).toEqual({ id: 'demo-web' })
     expect(matchPath('/api/status', '/api/status')).toEqual({})
   })
 
@@ -66,7 +66,7 @@ describe('createRouter', () => {
     const r = makeRouter()
     expect(await call(r, 'GET', '/api/status')).toEqual({ status: 200, body: { ok: true } })
     expect(await call(r, 'POST', '/api/auth/device/poll', { deviceCode: 'abc' })).toEqual({ status: 200, body: { code: 'abc' } })
-    expect(await call(r, 'DELETE', '/api/repos/en-admin')).toEqual({ status: 202, body: { deleted: true } })
+    expect(await call(r, 'DELETE', '/api/repos/demo-api')).toEqual({ status: 202, body: { deleted: true } })
   })
 
   it('status 405 escolhe Allow do MESMO caminho, não de outros', async () => {
