@@ -1,6 +1,6 @@
 /**
  * Limpeza dos dados gerados — tudo é regenerável pelos coletores.
- * Compartilhada entre o CLI (`pnpm clean`) e o endpoint /__collect?clean=1.
+ * Compartilhada entre o CLI (`pnpm clean`) e o endpoint /api/maintenance/clean.
  */
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'

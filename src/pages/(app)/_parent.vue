@@ -10,13 +10,16 @@ import { useRoute } from 'vue-router'
 import { collectError, collecting, collectLog, collectStep, collectSucceeded, startCollect } from '@/collect'
 import AppNav from '@/components/AppNav.vue'
 import CandidatesBanner from '@/components/CandidatesBanner.vue'
+import JobsPanel from '@/components/JobsPanel.vue'
 import LangSelect from '@/components/LangSelect.vue'
 import WeeklySummary from '@/components/WeeklySummary.vue'
 import { useCollectToasts } from '@/composables/useCollectToasts'
 import { rangeLabel, stats } from '@/data'
 import { fmtDateTime } from '@/format'
 import { loadGithub } from '@/github'
+import { startJobs } from '@/jobs'
 import { loadReleases } from '@/releases'
+import { serverMode } from '@/router/guards'
 import { DETAIL_ROUTES } from '@/router/meta'
 import { initUrlState } from '@/urlState'
 
@@ -36,6 +39,12 @@ useCollectToasts()
 // github/releases são "nice to have" (algumas páginas não usam) — disparam no
 // boot mas não bloqueiam navegação; cada seção trata o estado vazio próprio.
 onMounted(loadGithub)
+// fila de jobs da v2 (issue #325): SSE do progresso — só em dev (no build
+// estático o /api/jobs não existe; o shell nem monta o botão de coleta)
+onMounted(() => {
+  if (serverMode)
+    startJobs()
+})
 onMounted(loadReleases)
 
 // filtros sincronizados com a URL (escopo por route.meta.filters)
@@ -52,7 +61,7 @@ const navTitle = computed(() => {
   return rangeLabel.value
 })
 
-// coleta pela UI: só em dev (o endpoint /__collect é middleware do Vite)
+// coleta pela UI: só em dev (a fila de jobs /api/jobs é middleware do Vite)
 const isDev = import.meta.env.DEV
 const collectOpen = ref(false)
 const logEl = ref<HTMLElement | null>(null)
@@ -86,7 +95,7 @@ const dataAge = computed(() => {
   <!-- #264: chave por locale — trocar idioma remonta o shell, e os computeds
        que formatam (fmtCompact etc., sem dep reativa de locale) e o aria-label
        DOM-derivado do USwitch re-avaliam na hora, sem esperar reload -->
-  <div class="flex h-screen overflow-clip" :key="locale">
+  <div :key="locale" class="flex h-screen overflow-clip">
     <AppNav />
 
     <!-- body sem padding: cada view controla seu próprio padding/container
@@ -129,6 +138,7 @@ const dataAge = computed(() => {
                     <span v-else-if="collectSucceeded">{{ t('navbar.collectDone') }}</span>
                     <span v-else>{{ t('navbar.refresh') }}</span>
                   </div>
+                  <JobsPanel />
                   <pre
                     v-if="collectLog.length"
                     ref="logEl"

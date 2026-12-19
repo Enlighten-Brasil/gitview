@@ -32,7 +32,7 @@ Em toda execução do `collect.ts`: repos fora da seleção são podados do banc
 
 ## Recoleta leve
 
-`GET /__collect?light=1` (botão **salvar + recoletar** em `/teams`) roda `collect.ts --reaggregate`, `collect-github.ts` incremental, `collect-team.ts` e `check-data.ts` — os mesmos passos do `pnpm collect:reaggregate` na CLI. Pula git scan, releases, branches e graph: edição de time muda identidade, não histórico — e sem fetch, re-enumerar as branches ou re-percorrer a topologia devolveria exatamente o resultado do último full, só com custo. Os `graph-*.json` existentes SOBREVIVEM à recoleta leve sem toque (nada os reescreve nem apaga); o gate valida os arquivos presentes e repo do `stats.json` sem o seu arquivo de grafo é aviso, não erro — só a coleta completa o gera.
+`POST /api/collect/light` (botão **salvar + recoletar** em `/teams`, job `global` leve da fila) roda `collect.ts --reaggregate`, `collect-github.ts` incremental, `collect-team.ts` e `check-data.ts` — os mesmos passos do `pnpm collect:reaggregate` na CLI. Pula git scan, releases, branches e graph: edição de time muda identidade, não histórico — e sem fetch, re-enumerar as branches ou re-percorrer a topologia devolveria exatamente o resultado do último full, só com custo. Os `graph-*.json` existentes SOBREVIVEM à recoleta leve sem toque (nada os reescreve nem apaga); o gate valida os arquivos presentes e repo do `stats.json` sem o seu arquivo de grafo é aviso, não erro — só a coleta completa o gera.
 
 ## Clones gerenciados: fetch e read-only
 
@@ -60,7 +60,7 @@ Regras de insert não alcançam linhas já gravadas, nem aliases removidos rever
 
 ## check-data.ts: o gate
 
-O `pnpm check:data` roda sozinho e como último passo do `pnpm collect` e do `/__collect`. Só lê `public/data/`; erro de estrutura ou invariante derruba a coleta com exit 1.
+O `pnpm check:data` roda sozinho e como último passo do `pnpm collect` e do job `global` na UI. Só lê `public/data/`; erro de estrutura ou invariante derruba a coleta com exit 1.
 
 - **Estrutura**: cada arquivo existe, parseia para objeto no topo e tem `generatedAt` ISO válido. As checagens das listas legadas são preservadas; toda linha do `report-commits.json` é validada quanto a hash completo, data UTC ISO, dia canônico, contadores não negativos, union de escopo, unicidade e ordem determinística. Invariantes por arquivo no [Modelo de dados](./data-model.md).
 - **Reconciliação do relatório**: commits/additions/deletions são comparados bidirecionalmente para cada grupo `[day, repo, author, scope]` com o `daily.json`, e depois com os totais, contagens prod/progress, mapas por autor/repo e eixos `byScope` disponíveis do `stats.json`. Linhas ausentes, extras ou movidas falham mesmo com somas globais compensadas.

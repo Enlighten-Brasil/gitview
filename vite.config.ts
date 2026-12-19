@@ -6,7 +6,6 @@ import { defineConfig } from 'vite'
 import { getFileBasedRouteName } from 'vue-router/unplugin'
 import VueRouter from 'vue-router/vite'
 import { apiPlugin } from './scripts/api-plugin'
-import { collectPlugin } from './scripts/collect-plugin'
 import { loadConfig } from './scripts/lib/config'
 import { setupPlugin } from './scripts/setup-plugin'
 
@@ -56,7 +55,6 @@ export default defineConfig({
       dropMessageCompiler: true,
     }),
     apiPlugin(),
-    collectPlugin(),
     setupPlugin(),
     ui({
       ui: {
@@ -86,7 +84,7 @@ export default defineConfig({
       // o dev server serve qualquer arquivo da raiz por padrão — nega os que
       // têm dado pessoal/segredo (os defaults do Vite já cobrem .env/*.pem).
       // '**/data/**' cobre o data/ do banco e dos clones; os JSONs de
-      // public/data/ são servidos pelo middleware do collect-plugin.ts
+      // public/data/ são servidos pelo middleware do api-plugin.ts
       deny: [
         '.env',
         '.env.*',

@@ -115,10 +115,35 @@ const FULL = process.argv.includes('--full')
 // --reaggregate: pula fetch + git log (nada novo entra) e só re-aplica aliases
 // e re-exporta os JSONs — usado pela recoleta leve pós-edição de time (/teams)
 const REAGGREGATE = process.argv.includes('--reaggregate')
+// --repo <nome>: restringe a coleta a UM repo (fila de jobs da v2, #325) —
+// as fases por repo rodam para ele; o compose global só sai se este for o
+// único repo (o compose completo é do job global, ou do collect CLI sem --repo)
+function argValue(flag: string): string | null {
+  const i = process.argv.indexOf(flag)
+  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : null
+}
+const ONLY_REPO = argValue('--repo')
+// --phase <fetch|scan|classify|prune>: roda SÓ aquela fase por repo (o runner
+// de jobs chama fase a fase para reportar progresso); sem --phase = tudo
+const ONLY_PHASE = argValue('--phase')
 
 // ---------------------------------------------------------------------------
 // operações por repo (a base da fila de jobs da v2 — #325 chama cada uma)
 // ---------------------------------------------------------------------------
+/** fetch do repo (só clone gerenciado; denyPush/scrub idempotentes) */
+async function fetchRepoPhase(repo: { name: string, path: string }): Promise<void> {
+  if (!isManagedRepo(repo.path))
+    return
+  const token = getToken()?.token
+  if (!token)
+    console.warn(`! ${NO_TOKEN_HINT} — fetch dos clones vai usar só o cache local`)
+  denyPush(repo.path)
+  scrubPersistedToken(repo.path)
+  const err = await fetchRepo(repo.path, token)
+  if (err)
+    console.warn(`! ${repo.name}: fetch falhou, usando cache local (${err.split('\n')[0]})`)
+}
+
 /** scan incremental do repo: git log → INSERT OR IGNORE. Devolve contagens. */
 async function scanRepo(repo: { name: string, path: string }, opts: { full: boolean, now?: number } = { full: FULL }): Promise<{ read: number, inserted: number }> {
   const t0 = Date.now()
@@ -171,9 +196,87 @@ function repoWebUrl(path: string): string | null {
 // main
 // ---------------------------------------------------------------------------
 async function main() {
-  const repos = discoverRepos(resolveReposRoot(config))
+  const allRepos = discoverRepos(resolveReposRoot(config))
+  // --repo <nome>: o job runner da v2 (#325) coleta UM repo por vez; sem a
+  // flag o CLI segue com todos. Repo pedido que não existe = erro (o job não
+  // pode "passar" sem coletar nada).
+  const repos = ONLY_REPO ? allRepos.filter(r => r.name === ONLY_REPO) : allRepos
+  if (ONLY_REPO && !repos.length) {
+    console.error(`✗ repo "${ONLY_REPO}" não encontrado em ${resolveReposRoot(config)}`)
+    process.exit(1)
+  }
   console.log(`Repos encontrados: ${repos.length}`)
   repos.forEach(r => console.log(`  - ${r.name}`))
+
+  // -------------------------------------------------------------------------
+  // modo fase única (job runner): --phase fetch|scan|classify|prune|compose
+  // roda SÓ aquela fase para os repos selecionados e sai. Falha de fase = exit
+  // 1 (o runner marca a fase como erro e para o job).
+  // -------------------------------------------------------------------------
+  if (ONLY_PHASE) {
+    const phase = ONLY_PHASE
+    let failed = 0
+    if (phase === 'fetch') {
+      for (const repo of repos) {
+        try {
+          await fetchRepoPhase(repo)
+        }
+        catch (err) {
+          failed++
+          console.error(`✗ ${repo.name}: fetch falhou — ${(err as Error).message}`)
+        }
+      }
+    }
+    else if (phase === 'scan') {
+      for (const repo of repos) {
+        try {
+          await scanRepo(repo)
+        }
+        catch (err) {
+          failed++
+          console.error(`✗ ${repo.name}: ${(err as Error).message}`)
+        }
+      }
+    }
+    else if (phase === 'classify') {
+      for (const repo of repos) {
+        try {
+          await classifyRepo(repo)
+        }
+        catch (err) {
+          failed++
+          console.error(`✗ ${repo.name}: classificação de escopo falhou — linhas mantêm scope anterior/NULL (${(err as Error).message})`)
+        }
+      }
+    }
+    else if (phase === 'prune') {
+      for (const repo of repos) {
+        if (!isManagedRepo(repo.path))
+          continue
+        try {
+          await pruneRepo(repo)
+        }
+        catch (err) {
+          failed++
+          console.error(`✗ ${repo.name}: expurgo falhou — linhas mantidas (${(err as Error).message})`)
+        }
+      }
+    }
+    else if (phase === 'compose') {
+      applyAliasesToDb(db, emailToCanonical)
+      // compose é SEMPRE do conjunto (todos os repos descobertos) — os
+      // agregados são globais; o --repo restringe só as fases por repo
+      composeAll(allRepos)
+    }
+    else {
+      console.error(`✗ fase desconhecida: ${phase} (use fetch|scan|classify|prune|compose)`)
+      process.exit(1)
+    }
+    db.close()
+    if (failed)
+      process.exit(1)
+    return
+  }
 
   // clones gerenciados (data/repos) não têm dono que dê pull — atualiza aqui.
   // denyPush é idempotente: garante a trava read-only também em clones antigos.
@@ -181,24 +284,24 @@ async function main() {
   // clone (token em repouso) — o fetch agora injeta o token só no processo.
   const managed = repos.filter(r => isManagedRepo(r.path))
   if (managed.length && !REAGGREGATE) {
-    const token = getToken()?.token
-    if (!token)
-      console.warn(`! ${NO_TOKEN_HINT} — fetch dos clones vai usar só o cache local`)
     console.log(`\nAtualizando ${managed.length} clones gerenciados (git fetch)...`)
     await mapPool(managed, 4, async (repo) => {
-      denyPush(repo.path)
-      scrubPersistedToken(repo.path)
-      const err = await fetchRepo(repo.path, token)
-      if (err)
-        console.warn(`! ${repo.name}: fetch falhou, usando cache local (${err.split('\n')[0]})`)
+      try {
+        await fetchRepoPhase(repo)
+      }
+      catch (err) {
+        console.warn(`! ${repo.name}: fetch falhou — ${(err as Error).message}`)
+      }
     })
   }
 
   console.log(FULL ? 'Modo: completo (--full)' : REAGGREGATE ? 'Modo: reagregação (--reaggregate, sem git)' : 'Modo: incremental (--since por repo)')
 
   // repos que saíram da seleção (setup refeito, exclude, etc.) somem do banco —
-  // se voltarem um dia, o watermark vazio força re-scan completo deles
-  if (repos.length) {
+  // se voltarem um dia, o watermark vazio força re-scan completo deles.
+  // NUNCA no modo --repo: lá a lista é intencionalmente um repo só e a poda
+  // apagaria todos os outros.
+  if (repos.length && !ONLY_REPO) {
     const placeholders = repos.map(() => '?').join(',')
     const pruned = db.prepare(`DELETE FROM commits WHERE repo NOT IN (${placeholders})`).run(...repos.map(r => r.name))
     if (pruned.changes)
@@ -221,19 +324,17 @@ async function main() {
     // as linhas dele mantêm o scope anterior (ou NULL).
     console.log('\nClassificando commits por escopo de ref (prod/integration/branch)...')
     const scopeT0 = Date.now()
-    let scopeUpdated = 0
     let scopeFailed = 0
     await mapPool(repos, 4, async (repo) => {
       try {
-        const counts = await classifyRepo(repo)
-        scopeUpdated += counts.updated
+        await classifyRepo(repo)
       }
       catch (err) {
         scopeFailed++
         console.error(`✗ ${repo.name}: classificação de escopo falhou — linhas mantêm scope anterior/NULL (${(err as Error).message})`)
       }
     })
-    console.log(`🏷 Escopo classificado em ${((Date.now() - scopeT0) / 1000).toFixed(1)}s (pool de 4, ${repos.length} repos) — ${scopeUpdated} linhas atualizadas${scopeFailed ? ` · ${scopeFailed} repos com falha` : ''}`)
+    console.log(`🏷 Escopo classificado em ${((Date.now() - scopeT0) / 1000).toFixed(1)}s (pool de 4, ${repos.length} repos)${scopeFailed ? ` · ${scopeFailed} repos com falha` : ''}`)
 
     // expurgo de commits inalcançáveis (issue #120) — SOMENTE clones gerenciados,
     // que acabaram de receber fetch --prune: checkout normal pode estar com refs
@@ -275,9 +376,17 @@ async function main() {
   // re-normaliza autores já gravados caso os aliases tenham mudado no config
   applyAliasesToDb(db, emailToCanonical)
 
-  // -------------------------------------------------------------------------
-  // compose: agrega -> stats.json, daily.json, report-commits.json, commits.json
-  // -------------------------------------------------------------------------
+  composeAll(allRepos)
+  db.close()
+}
+
+/**
+ * Compose global: agrega o banco inteiro e escreve stats/daily/report-commits/
+ * commits em public/data. Usa TODOS os repos descobertos (não só os do
+ * `--repo`) — os agregados são do conjunto, e o compose do job de repo é o
+ * mesmo passe global (rápido: ~1,1 s para 21k commits).
+ */
+function composeAll(repos: { name: string, path: string }[]): void {
   console.log('\nAgregando...')
   const out = composeFromDb(db, {
     root,
@@ -300,7 +409,6 @@ async function main() {
   if (branchNoHint.n > 0)
     console.warn(`⚠ ${branchNoHint.n} commits 'branch' sem ref_hint no banco (alcançáveis só por tag) — contagens de escopo ok; só o hint da ref está ausente`)
   console.log(`commits.json gerado com ${out.commits.commits.length} commits recentes.`)
-  db.close()
 }
 
 main().catch((err) => {

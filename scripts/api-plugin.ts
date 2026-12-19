@@ -1,6 +1,6 @@
 /**
  * Plugin Vite (apenas dev) que expõe a API REST local em `/api/*` (issues
- * #322/#323).
+ * #322/#323/#325).
  *
  * Glue mínimo: lê corpo JSON, monta `URLSearchParams` e delega ao roteador
  * puro (`scripts/lib/api/router.ts`). Só loopback (a API escreve em disco —
@@ -8,22 +8,29 @@
  * server: no build estático o endpoint não existe.
  *
  * Rotas: auth/status (`auth-routes.ts`), repos/CRUD + GitHub orgs/repos
- * (`repos-routes.ts`). Os plugins antigos (`setup-plugin.ts`,
- * `collect-plugin.ts`) seguem com o resto dos endpoints `/__*` até as issues
- * filhas da v2 (#324+).
+ * (`repos-routes.ts`) e jobs (`jobs-routes.ts` + SSE `/api/jobs/events`).
+ * O plugin antigo `setup-plugin.ts` segue com o resto dos endpoints `/__*`
+ * até as issues filhas da v2 (#326+).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import type { RepoRefs } from './lib/api/auth-routes'
+import type { Job, QueueState } from './lib/jobs/queue'
 import type { Repo, RepoRegistry } from './lib/repos-registry'
 import { Buffer } from 'node:buffer'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { authRoutes } from './lib/api/auth-routes'
+import { jobsRoutes } from './lib/api/jobs-routes'
+import { maintenanceRoutes } from './lib/api/maintenance-routes'
 import { reposRoutes } from './lib/api/repos-routes'
 import { createRouter, isLoopback } from './lib/api/router'
+import { cleanLocalData } from './lib/clean'
 import { loadConfig, rootDir, saveConfig } from './lib/config'
 import { currentUser, devicePoll, deviceStart, getToken, listOrgRepos, listOrgs, listUserRepos } from './lib/github'
+import { spawnExecutor } from './lib/jobs/executor'
+import { enqueueRepo, jobRegistryPath, jobView, loadQueue, markInterrupted, saveQueue } from './lib/jobs/queue'
+import { createJobRunner } from './lib/jobs/runner'
 import { displayRefName, resolveIntegRefsAsync, resolveProdRefAsync } from './lib/refs'
 import { discoverRepos, MANAGED_REPOS_DIR, resolveReposRootSafe } from './lib/repos'
 import { readRegistry, repoRegistryPath, seedRegistry, writeRegistry } from './lib/repos-registry'
@@ -90,7 +97,7 @@ const authDeps = {
 // registro de repos (issue #323)
 // ---------------------------------------------------------------------------
 /**
- * Lê o registro e aplica o seed dos clones existentes: o a maior parte das
+ * Lê o registro e aplica o seed dos clones existentes: a maior parte das
  * instalações já tem clones em `data/repos` (v1) e ganha as entradas na
  * primeira leitura, sem migração manual. O seed considera todos os roots
  * descobertos (`reposRoot` configurado + `data/repos`), não só o gerenciado.
@@ -170,11 +177,51 @@ async function resolveRepoRefs(repo: Repo): Promise<RepoRefs> {
   }
 }
 
-/** placeholder do job da v2: o runner real chega no #325 (contrato 201 já final) */
-let placeholderJobSeq = 0
-function enqueuePlaceholder(_repo: Repo): string {
-  placeholderJobSeq += 1
-  return `pending-${Date.now()}-${placeholderJobSeq}`
+// ---------------------------------------------------------------------------
+// fila de jobs (issue #325)
+// ---------------------------------------------------------------------------
+/**
+ * Estado da fila vivido em memória (o arquivo `data/jobs.json` é a
+ * persistência). O boot marca jobs que ficaram `running`/`queued` como
+ * `interrupted` — o runner anterior morreu com o processo.
+ */
+const queueState: QueueState = loadQueue(jobRegistryPath)
+markInterrupted(queueState)
+
+/** ouvintes SSE do `/api/jobs/events` */
+type JobListener = (event: string, payload: unknown) => void
+const jobListeners = new Set<JobListener>()
+
+function broadcast(event: string, payload: unknown): void {
+  for (const fn of jobListeners) {
+    try {
+      fn(event, payload)
+    }
+    catch {
+      // cliente morto: o próximo write falha e o handler se remove
+    }
+  }
+}
+
+const jobRunner = createJobRunner({
+  state: queueState,
+  executor: spawnExecutor(),
+  save: () => saveQueue(queueState, jobRegistryPath),
+  hooks: {
+    onChange: (job: Job) => {
+      // SSE: "job" com o snapshot completo (a UI faz merge por id)
+      broadcast('job', { job: jobView(job) })
+    },
+  },
+})
+
+/** enfileira a coleta de UM repo recém-registrado (POST /api/repos) */
+function enqueueRepoJob(repo: Repo): string {
+  const { job, created } = enqueueRepo(queueState, repo.id, {})
+  if (created)
+    saveQueue(queueState, jobRegistryPath)
+  void jobRunner.pump()
+  return job.id
 }
 
 const reposDeps = {
@@ -185,10 +232,25 @@ const reposDeps = {
   currentUser,
   listOrgRepos: (token: string, org: string) => listOrgRepos(token, org),
   listUserRepos: (token: string) => listUserRepos(token),
-  enqueue: enqueuePlaceholder,
+  enqueue: enqueueRepoJob,
   repoPath: (id: string) => join(MANAGED_REPOS_DIR, id),
   purge: purgeRepo,
   resolveRefs: resolveRepoRefs,
+}
+
+const jobsDeps = {
+  state: () => queueState,
+  persist: () => saveQueue(queueState, jobRegistryPath),
+  kick: () => {
+    void jobRunner.pump()
+  },
+  repoIds: () => loadRegistry().repos.map(r => r.id),
+  hasRepo: (id: string) => loadRegistry().repos.some(r => r.id === id),
+}
+
+const maintenanceDeps = {
+  clean: (includeRepos: boolean) => cleanLocalData(includeRepos),
+  busy: () => queueState.jobs.some(j => j.status === 'queued' || j.status === 'running'),
 }
 
 function readBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
@@ -219,9 +281,9 @@ function send(res: ServerResponse, status: number, body: unknown, headers?: Reco
   res.end(JSON.stringify(body))
 }
 
-/** rotas da v2 — cada issue filha (#325 jobs, #328 settings) acrescenta as suas aqui */
+/** rotas da v2 — cada issue filha (#328 settings) acrescenta as suas aqui */
 function apiRoutes() {
-  return [...authRoutes(authDeps), ...reposRoutes(reposDeps)]
+  return [...authRoutes(authDeps), ...reposRoutes(reposDeps), ...jobsRoutes(jobsDeps), ...maintenanceRoutes(maintenanceDeps)]
 }
 
 export function apiPlugin(): Plugin {
@@ -230,6 +292,54 @@ export function apiPlugin(): Plugin {
     name: 'gitview-api',
     apply: 'serve',
     configureServer(server) {
+      // /data/*.json direto do disco, ANTES dos middlewares internos do Vite
+      // (movido do collect-plugin.ts aposentado): o fs.deny '**/data/**' protege
+      // o data/ (banco + clones) e o snapshot publicFiles do Vite só conhece
+      // arquivo de public/ visto no boot (o watcher ignora '**/data/**'). Sem
+      // isto, os JSONs escritos pela 1ª coleta de uma instância nova nunca são
+      // servidos: o boot lê index.html no lugar do stats.json e o guard manda
+      // /setup para sempre. Arquivo ausente cai no próximo middleware (SPA
+      // fallback vira 404 sintético no loader).
+      server.middlewares.use('/data', (req, res, next) => {
+        const name = (req.url ?? '').split('?')[0].replace(/^\/+/, '')
+        if (!/^[\w.-]+\.json$/.test(name))
+          return next()
+        const file = join(rootDir, 'public', 'data', name)
+        if (!existsSync(file))
+          return next()
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.setHeader('Cache-Control', 'no-cache')
+        res.end(readFileSync(file))
+      })
+
+      // SSE do progresso dos jobs: registrado ANTES do mount '/api' (o mount
+      // do connect casa por prefixo e engoliria o evento; aqui o path exato)
+      server.middlewares.use('/api/jobs/events', (req, res) => {
+        if (!isLoopback(req.socket.remoteAddress)) {
+          send(res, 403, { error: 'a API local só responde a loopback' })
+          return
+        }
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          'Connection': 'keep-alive',
+        })
+        const write = (event: string, payload: unknown) => {
+          res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`)
+        }
+        // snapshot inicial: a UI se sincroniza mesmo se conectou no meio de um job
+        write('snapshot', { jobs: queueState.jobs.map(jobView) })
+        const listener: JobListener = (event, payload) => write(event, payload)
+        jobListeners.add(listener)
+        const heartbeat = setInterval(() => {
+          res.write(': ping\n\n')
+        }, 15_000)
+        req.on('close', () => {
+          clearInterval(heartbeat)
+          jobListeners.delete(listener)
+        })
+      })
+
       // middleware de mount em '/api': o connect remove o prefixo do req.url,
       // então o caminho DENTRO do handler é '/status', '/repos/x?y=1'… — o
       // roteador recebe o caminho completo ('/api/...') reconstruído abaixo

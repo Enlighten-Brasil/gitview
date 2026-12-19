@@ -16,7 +16,7 @@ import { Buffer } from 'node:buffer'
  *
  * Auth e status migraram para a API REST local (/api/* — scripts/api-plugin.ts,
  * issue #322); os demais endpoints migram nas issues filhas da v2.
- * Mesmo modelo do collect-plugin: só existe no dev server; localhost apenas.
+ * Só existe no dev server; localhost apenas.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'

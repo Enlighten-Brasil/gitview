@@ -3,7 +3,7 @@ import type { TeamData } from './types'
  * Time: loader do team.json (estático) + client dos endpoints dev-only:
  * GET/POST /__team/config (perfis/times em team.local.json) e
  * GET /__team/github (membros + times da org).
- * Recoleta após salvar usa o /__collect existente (4 passos) — não há
+ * Recoleta após salvar usa o job global leve (/api/collect/light) — não há
  * endpoint parcial só de team.json.
  */
 import { getJson, postJson } from './api'

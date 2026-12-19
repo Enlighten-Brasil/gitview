@@ -4,7 +4,7 @@
  *
  * Resolve o diagnóstico remoto ("travou sem erro aparente"): a última linha do
  * log diz EM QUE passo o processo parou, e o heartbeat mantém o console e o
- * SSE da UI (/__collect) mostrando que o processo segue vivo e há quanto tempo
+ * SSE da UI (/api/jobs/events) mostrando que o processo segue vivo e há quanto tempo
  * não sai nada — os passos longos e silenciosos (git fetch/clone, git log
  * --numstat de repo grande, migrações do banco) ficam identificáveis.
  */
