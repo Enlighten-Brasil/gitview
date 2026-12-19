@@ -15,7 +15,6 @@ definePage({
 
 const links = [
   { label: 'Geral', to: '/settings' },
-  { label: 'Repositórios', to: '/settings/repos' },
   { label: 'Conta GitHub', to: '/settings/account' },
 ]
 const base = 'inline-flex items-center gap-1.5 py-2.5 px-2 text-sm font-medium border-b-2 border-transparent text-dimmed hover:text-default transition-colors'

@@ -20,15 +20,15 @@ onMounted(async () => {
   status.value = await getCachedStatus()
 })
 
-function submit(payload: { org: string, repos: string[], remove: string[] }) {
-  // remove não existe no wizard (nada foi clonado ainda); seleção sobrevive ao F5
+function submit(payload: { org: string, repos: string[] }) {
+  // seleção sobrevive ao F5
   writeWizardSelection({ org: payload.org, repos: payload.repos })
   router.push('/setup/collect')
 }
 </script>
 
 <template>
-  <RepoPicker :status="status" mode="wizard" @submit="submit">
+  <RepoPicker :status="status" @submit="submit">
     <template #back>
       <UButton
         label="voltar"

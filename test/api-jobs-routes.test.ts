@@ -37,7 +37,7 @@ describe('lista de jobs (GET /api/jobs)', () => {
     expect(res.status).toBe(200)
     const jobs = (res.body as { jobs: { repoId: string, phases: unknown[], log: string[] }[] }).jobs
     expect(jobs.map(j => j.repoId)).toEqual(['demo-web', 'demo-api'])
-    expect(jobs[0].phases).toHaveLength(5)
+    expect(jobs[0].phases).toHaveLength(6)
   })
 })
 

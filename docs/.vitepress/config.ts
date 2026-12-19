@@ -163,6 +163,7 @@ export default defineConfig<DefaultTheme.Config>({
             items: [
               { text: 'Development setup', link: 'development' },
               { text: 'Release ritual', link: 'release' },
+              { text: 'UI patterns', link: 'ui-patterns' },
             ],
           }],
         },
@@ -260,6 +261,7 @@ export default defineConfig<DefaultTheme.Config>({
             items: [
               { text: 'Ambiente de desenvolvimento', link: 'development' },
               { text: 'Ritual de release', link: 'release' },
+              { text: 'Padrões de UI', link: 'ui-patterns' },
             ],
           }],
         },

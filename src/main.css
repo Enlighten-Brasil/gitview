@@ -199,3 +199,51 @@ body {
     page-break-after: avoid;
   }
 }
+
+/* ---------- UI kit (issue #326): PageShell / PageHeader / AsyncState / StatusPill ---------- */
+.page-shell {
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding: 1.5rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.async-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-muted);
+}
+
+.status-pill--info { background: color-mix(in oklab, var(--ui-info) 18%, transparent); color: var(--ui-info); }
+.status-pill--success { background: color-mix(in oklab, var(--ui-success) 18%, transparent); color: var(--ui-success); }
+.status-pill--warning { background: color-mix(in oklab, var(--ui-warning) 18%, transparent); color: var(--ui-warning); }
+.status-pill--error { background: color-mix(in oklab, var(--ui-error) 18%, transparent); color: var(--ui-error); }

@@ -16,7 +16,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite'
 import type { RawCommit } from './lib/numstat'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { DatabaseSync as Sqlite } from 'node:sqlite'
@@ -26,7 +26,8 @@ import { loadConfig, matchesGlob, resolveReposRoot } from './lib/config'
 import { applyScopeToRepo, gitLogRepo, gitRevListAll, insertCommits, pruneUnreachable, sinceArgsFor, toUtcIso } from './lib/git-ops'
 import { getToken, NO_TOKEN_HINT } from './lib/github'
 import { initLog } from './lib/log'
-import { denyPush, discoverRepos, fetchRepo, isManagedRepo, mapPool, parseGitHub, remoteOf, scrubPersistedToken } from './lib/repos'
+import { cloneBare, denyPush, discoverRepos, fetchRepo, isManagedRepo, mapPool, parseGitHub, remoteOf, scrubPersistedToken } from './lib/repos'
+import { readRegistry, repoRegistryPath } from './lib/repos-registry'
 import { collectScopeSets } from './lib/scope'
 import { resolveAliases } from './lib/team'
 
@@ -200,7 +201,15 @@ async function main() {
   // --repo <nome>: o job runner da v2 (#325) coleta UM repo por vez; sem a
   // flag o CLI segue com todos. Repo pedido que não existe = erro (o job não
   // pode "passar" sem coletar nada).
-  const repos = ONLY_REPO ? allRepos.filter(r => r.name === ONLY_REPO) : allRepos
+  // A fase `clone` (#326) roda ANTES do clone existir no disco: por isso o
+  // repo vem do REGISTRO (data/repos.json), não do discoverRepos.
+  let repos = ONLY_REPO ? allRepos.filter(r => r.name === ONLY_REPO) : allRepos
+  if (ONLY_REPO && !repos.length && ONLY_PHASE === 'clone') {
+    const reg = readRegistry(repoRegistryPath)
+    const entry = reg.repos.find(r => r.id === ONLY_REPO)
+    if (entry)
+      repos = [{ name: entry.id, path: entry.path }]
+  }
   if (ONLY_REPO && !repos.length) {
     console.error(`✗ repo "${ONLY_REPO}" não encontrado em ${resolveReposRoot(config)}`)
     process.exit(1)
@@ -209,14 +218,42 @@ async function main() {
   repos.forEach(r => console.log(`  - ${r.name}`))
 
   // -------------------------------------------------------------------------
-  // modo fase única (job runner): --phase fetch|scan|classify|prune|compose
+  // modo fase única (job runner): --phase clone|fetch|scan|classify|prune|compose
   // roda SÓ aquela fase para os repos selecionados e sai. Falha de fase = exit
   // 1 (o runner marca a fase como erro e para o job).
   // -------------------------------------------------------------------------
   if (ONLY_PHASE) {
     const phase = ONLY_PHASE
     let failed = 0
-    if (phase === 'fetch') {
+    if (phase === 'clone') {
+      // clone do repo recém-registrado: só clone gerenciado que ainda não existe
+      // no disco. fullName vem do registro (src/repos-registry.ts).
+      const reg = readRegistry(repoRegistryPath)
+      const token = getToken()?.token
+      for (const repo of repos) {
+        const entry = reg.repos.find(r => r.id === repo.name)
+        if (!entry)
+          continue
+        if (existsSync(entry.path)) {
+          console.log(`✓ ${repo.name}: clone já existe (${entry.path})`)
+          continue
+        }
+        if (!entry.fullName) {
+          failed++
+          console.error(`✗ ${repo.name}: registro sem fullName — não há como clonar`)
+          continue
+        }
+        const err = await cloneBare(entry.fullName, entry.path, token)
+        if (err) {
+          failed++
+          console.error(`✗ ${repo.name}: clone falhou — ${err.split('\n')[0]}`)
+        }
+        else {
+          console.log(`✓ ${repo.name}: clonado em ${entry.path}`)
+        }
+      }
+    }
+    else if (phase === 'fetch') {
       for (const repo of repos) {
         try {
           await fetchRepoPhase(repo)
