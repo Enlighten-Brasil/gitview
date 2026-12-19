@@ -167,14 +167,6 @@ async function deleteAllData() {
             variant="outline"
             to="/teams"
           />
-          <UButton
-            label="gerenciar repositórios"
-            icon="i-lucide-list-checks"
-            trailing-icon="i-lucide-arrow-right"
-            color="neutral"
-            variant="outline"
-            to="/settings/repos"
-          />
         </div>
       </div>
     </UCard>

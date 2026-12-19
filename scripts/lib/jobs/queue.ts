@@ -64,7 +64,7 @@ export const MAX_LOG_LINES = 200
 /** quantos jobs concluídos ficam no arquivo (os mais recentes) — evita crescer sem fim */
 export const MAX_FINISHED_JOBS = 50
 
-export const REPO_PHASES = ['fetch', 'scan', 'classify', 'prune', 'compose'] as const
+export const REPO_PHASES = ['clone', 'fetch', 'scan', 'classify', 'prune', 'compose'] as const
 export const GLOBAL_PHASES = ['github', 'branches', 'graph', 'releases', 'team', 'check-data'] as const
 /** fases do job global LEVE (recoleta rápida pós-edição de time — o antigo /__collect?light=1) */
 export const GLOBAL_LIGHT_PHASES = ['reaggregate', 'github', 'team', 'check-data'] as const

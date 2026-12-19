@@ -129,13 +129,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/settings/repos': RouteRecordInfo<
-      '/settings/repos',
-      '/settings/repos',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/setup': RouteRecordInfo<
       '/setup',
       '/setup',
@@ -312,7 +305,6 @@ declare module 'vue-router/auto-routes' {
       routes:
         | '/settings'
         | '/settings/account'
-        | '/settings/repos'
       views:
         | 'default'
       pathParamNames:
@@ -329,14 +321,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/settings/account.vue': {
       routes:
         | '/settings/account'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/settings/repos.vue': {
-      routes:
-        | '/settings/repos'
       views:
         | never
       pathParamNames:

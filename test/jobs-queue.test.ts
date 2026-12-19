@@ -20,7 +20,7 @@ describe('enqueueRepo', () => {
     const a = enqueueRepo(st, 'demo-api', { now: NOW() })
     expect(a.created).toBe(true)
     expect(a.job).toMatchObject({ kind: 'repo', repoId: 'demo-api', status: 'queued', full: false })
-    expect(a.job.phases.map(p => p.name)).toEqual(['fetch', 'scan', 'classify', 'prune', 'compose'])
+    expect(a.job.phases.map(p => p.name)).toEqual(['clone', 'fetch', 'scan', 'classify', 'prune', 'compose'])
     const b = enqueueRepo(st, 'demo-api', { now: NOW() })
     expect(b.created).toBe(false)
     expect(b.job.id).toBe(a.job.id)
@@ -71,9 +71,9 @@ describe('ciclo de vida do job', () => {
     const { job } = enqueueRepo(st, 'demo-api', { now: NOW() })
     startJob(job, { now: NOW() })
     expect(job.status).toBe('running')
-    startPhase(job, 'fetch', { now: NOW() })
+    startPhase(job, 'clone', { now: NOW() })
     expect(job.phases[0]).toMatchObject({ status: 'running' })
-    finishPhase(job, 'fetch', true, { now: NOW() })
+    finishPhase(job, 'clone', true, { now: NOW() })
     expect(job.phases[0].status).toBe('done')
     finishJob(job, { ok: true }, { now: NOW() })
     expect(job.status).toBe('done')
@@ -85,8 +85,8 @@ describe('ciclo de vida do job', () => {
     const st = emptyQueue()
     const { job } = enqueueRepo(st, 'demo-api', { now: NOW() })
     startJob(job, { now: NOW() })
-    startPhase(job, 'fetch', { now: NOW() })
-    finishPhase(job, 'fetch', false, { now: NOW() })
+    startPhase(job, 'clone', { now: NOW() })
+    finishPhase(job, 'clone', false, { now: NOW() })
     finishJob(job, { ok: false, error: 'boom' }, { now: NOW() })
     expect(job.status).toBe('error')
     expect(job.error).toBe('boom')
@@ -109,7 +109,7 @@ describe('markInterrupted', () => {
     const st = emptyQueue()
     const a = enqueueRepo(st, 'demo-api', { now: NOW() }).job
     startJob(a, { now: NOW() })
-    startPhase(a, 'fetch', { now: NOW() })
+    startPhase(a, 'clone', { now: NOW() })
     enqueueRepo(st, 'demo-web', { now: NOW() })
     const c = enqueueGlobal(st, { now: NOW() }).job
     startJob(c, { now: NOW() })
@@ -152,7 +152,7 @@ describe('nextQueued e helpers por repo', () => {
   })
 
   it('phasesFor: repo tem 5 fases, global tem 6', () => {
-    expect(phasesFor('repo')).toHaveLength(5)
+    expect(phasesFor('repo')).toHaveLength(6)
     expect(phasesFor('global')).toHaveLength(6)
   })
 })
@@ -238,12 +238,12 @@ describe('createJobRunner', () => {
       },
     })
     await runner.pump()
-    expect(calls).toEqual(['demo-api:fetch', 'demo-api:scan', 'demo-api:classify', 'demo-api:prune', 'demo-api:compose', 'demo-web:fetch', 'demo-web:scan'])
+    expect(calls).toEqual(['demo-api:clone', 'demo-api:fetch', 'demo-api:scan', 'demo-api:classify', 'demo-api:prune', 'demo-api:compose', 'demo-web:clone', 'demo-web:fetch', 'demo-web:scan'])
     expect(a.status).toBe('done')
     expect(b.status).toBe('error')
     expect(b.error).toBe('scan falhou')
-    expect(b.phases.map(p => p.status)).toEqual(['done', 'error', 'skipped', 'skipped', 'skipped'])
-    expect(b.log).toEqual(['log demo-web fetch', 'log demo-web scan'])
+    expect(b.phases.map(p => p.status)).toEqual(['done', 'done', 'error', 'skipped', 'skipped', 'skipped'])
+    expect(b.log).toEqual(['log demo-web clone', 'log demo-web fetch', 'log demo-web scan'])
   })
 
   it('exceção do executor vira erro da fase (não escapa do pump)', async () => {

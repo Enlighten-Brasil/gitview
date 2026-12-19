@@ -29,6 +29,7 @@ export interface PhaseCommand { script: string, args: string[] }
 export function commandsFor(job: Job, phase: string): PhaseCommand | null {
   if (job.kind === 'repo' && job.repoId) {
     switch (phase) {
+      case 'clone':
       case 'fetch':
       case 'scan':
       case 'classify':

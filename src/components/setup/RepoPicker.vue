@@ -1,24 +1,19 @@
 <script setup lang="ts">
 import type { OrgEntry, RepoEntry, SetupStatus } from '@/setup'
 /**
- * Escolha de repositórios da org — usado pelo passo 2 do wizard e pelo
- * "gerenciar repositórios" nas configurações. `manage` pré-seleciona os repos
- * atuais e detecta desmarcações como remoção explícita do disco. Remoções são
- * destrutivas: só seguem para o submit depois da confirmação (useConfirm/UModal).
+ * Escolha de repositórios da org — usado pelo passo 2 do wizard. O modo
+ * `manage` (gerenciar repos nas configurações) morreu na #326: a partir dela
+ * o CRUD vive na página `/repos` sobre a API local.
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { useConfirm } from '@/composables/useConfirm'
 import { fetchOrgs, fetchRepos } from '@/setup'
 
 const props = defineProps<{
   status: SetupStatus | null
-  mode?: 'wizard' | 'manage'
 }>()
 const emit = defineEmits<{
-  submit: [payload: { org: string, repos: string[], remove: string[] }]
+  submit: [payload: { org: string, repos: string[] }]
 }>()
-
-const mode = computed(() => props.mode ?? 'wizard')
 
 const orgs = ref<OrgEntry[]>([])
 const selectedOrg = ref<string | null>(null)
@@ -38,33 +33,18 @@ const filteredRepos = computed(() => {
   return q ? repos.value.filter(r => r.name.toLowerCase().includes(q)) : repos.value
 })
 
-/** seleção inicial do modo gerenciar — base pra detectar o que foi desmarcado */
-const initialChecked = ref<string[]>([])
-/** repos atuais que o usuário desmarcou (serão removidos do disco) */
-const removed = computed(() => initialChecked.value.filter(n => !checked.value.includes(n)))
 /** o usuário já mexeu na seleção/org — o refresh de status não pode descartar isso */
 const touched = ref(false)
-/** confirmação destrutiva unificada (useConfirm/UModal — issue #38) */
-const confirm = useConfirm()
 /** token de ordem das listagens de repos — uma resposta atrasada de uma org
  * anterior não pode sobrescrever a lista/seleção da org atual */
 let reqId = 0
 
 function precheck(list: RepoEntry[]) {
   const names = list.map(r => r.name)
-  if (mode.value === 'manage') {
-    // gerenciamento: pré-seleciona os repos que já estão no dashboard
-    const current = new Set(props.status?.repos ?? [])
-    const sel = names.filter(n => current.has(n))
-    checked.value = sel
-    initialChecked.value = [...sel]
-    return
-  }
-  // wizard: pré-seleciona o padrão do time (ou tudo que não está arquivado)
+  // pré-seleciona o padrão do time (ou tudo que não está arquivado)
   const defaults = (props.status?.defaultRepos ?? []).map(n => n.toLowerCase())
   const inDefaults = names.filter(n => defaults.includes(n.toLowerCase()))
   checked.value = inDefaults.length ? inDefaults : list.filter(r => !r.archived).map(r => r.name)
-  initialChecked.value = []
 }
 
 async function loadRepos(org: string) {
@@ -114,35 +94,21 @@ watch(selectedOrg, (org) => {
 
 // o status chega antes/depois da lista de repos (mount do filho corre antes do
 // await do pai) — corrige a org default e refaz a pré-seleção quando ele chega.
-// Se o usuário já interagiu (touched), a seleção manual sobrevive: nada é
-// resetado — só a linha de base de "repos em disco" é atualizada para o
-// cálculo de `removed` continuar preciso
+// Se o usuário já interagiu (touched), a seleção manual sobrevive.
 watch(() => props.status, (st) => {
-  if (!st)
+  if (!st || touched.value)
     return
-  if (!touched.value) {
-    let orgChanged = false
-    if (st.defaultOrg && selectedOrg.value !== st.defaultOrg) {
-      const match = orgItems.value.find(o => o.value === st.defaultOrg)
-      if (match) {
-        selectedOrg.value = match.value
-        orgChanged = true
-      }
+  let orgChanged = false
+  if (st.defaultOrg && selectedOrg.value !== st.defaultOrg) {
+    const match = orgItems.value.find(o => o.value === st.defaultOrg)
+    if (match) {
+      selectedOrg.value = match.value
+      orgChanged = true
     }
-    // com a org trocada o loadRepos já refaz a pré-seleção da lista nova
-    if (!orgChanged && repos.value.length)
-      precheck(repos.value)
-    return
   }
-  if (mode.value !== 'manage' || !repos.value.length)
-    return
-  const current = new Set(st.repos)
-  const freshSel = repos.value.map(r => r.name).filter(n => current.has(n))
-  const seen = new Set(initialChecked.value)
-  // entradas novas em disco que o usuário nunca viu entram marcadas; o resto da
-  // seleção (marcadas e desmarcadas) fica exatamente como ele deixou
-  checked.value = [...new Set([...checked.value, ...freshSel.filter(n => !seen.has(n))])]
-  initialChecked.value = freshSel
+  // com a org trocada o loadRepos já refaz a pré-seleção da lista nova
+  if (!orgChanged && repos.value.length)
+    precheck(repos.value)
 })
 
 function toggle(name: string, on: boolean) {
@@ -172,22 +138,7 @@ function submit() {
   const org = selectedOrg.value === '@user'
     ? (props.status?.auth?.login ?? '')
     : (selectedOrg.value ?? '')
-  emit('submit', { org, repos: [...checked.value], remove: [...removed.value] })
-}
-
-/** apagar clones do disco é destrutivo — com repos em `removed`, o clique passa
- * pelo useConfirm listando os nomes; sem remoções, aplica direto */
-async function requestSubmit() {
-  if (removed.value.length) {
-    const ok = await confirm({
-      title: 'Apagar repositórios do disco?',
-      description: `Os clones de ${removed.value.join(', ')} serão apagados do disco e os dados deles saem do dashboard na próxima coleta. Para manter algum, cancele e deixe-o marcado.`,
-      confirmLabel: 'apagar e aplicar',
-    })
-    if (!ok)
-      return
-  }
-  submit()
+  emit('submit', { org, repos: [...checked.value] })
 }
 </script>
 
@@ -196,7 +147,7 @@ async function requestSubmit() {
     <div class="flex flex-col gap-4">
       <div class="flex items-center gap-2 font-medium">
         <UIcon name="i-lucide-package" class="size-5" />
-        {{ mode === 'manage' ? 'Gerenciar repositórios' : 'Quais repositórios entram no dashboard?' }}
+        Quais repositórios entram no dashboard?
       </div>
 
       <UFormField label="organização">
@@ -234,9 +185,6 @@ async function requestSubmit() {
             @update:model-value="toggle(r.name, $event === true)"
           />
           <span class="flex-1">{{ r.name }}</span>
-          <UBadge v-if="mode === 'manage' && status?.repos.includes(r.name)" color="primary" variant="soft" size="sm">
-            atual
-          </UBadge>
           <UBadge v-if="r.archived" color="neutral" variant="soft" size="sm">
             arquivado
           </UBadge>
@@ -261,23 +209,14 @@ async function requestSubmit() {
         </div>
       </div>
 
-      <UAlert
-        v-if="removed.length"
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-triangle-alert"
-        :title="`${removed.length} repo(s) serão removidos do disco: ${removed.join(', ')}`"
-        description="Os dados deles saem do dashboard na próxima coleta. Para manter, deixe marcado."
-      />
-
       <div class="flex justify-between">
-        <!-- slot p/ o botão "voltar" do chamador (wizard: voltar ao passo 1; settings: nada) -->
+        <!-- slot p/ o botão "voltar" do chamador (wizard: voltar ao passo 1) -->
         <slot name="back" />
         <UButton
-          :label="mode === 'manage' ? 'aplicar mudanças' : 'clonar e coletar'"
+          label="clonar e coletar"
           trailing-icon="i-lucide-arrow-right"
-          :disabled="mode === 'wizard' && !checked.length"
-          @click="requestSubmit"
+          :disabled="!checked.length"
+          @click="submit"
         />
       </div>
     </div>

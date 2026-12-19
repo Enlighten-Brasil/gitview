@@ -112,7 +112,6 @@ export const NAV_BOTTOM: NavSection = {
   to: '/settings',
   subs: [
     { label: 'nav.subs.settings.general', icon: 'i-lucide-sliders-horizontal', to: '/settings' },
-    { label: 'nav.subs.settings.repos', icon: 'i-lucide-list-checks', to: '/settings/repos' },
     { label: 'nav.subs.settings.account', icon: 'i-lucide-github', to: '/settings/account' },
   ],
 }
