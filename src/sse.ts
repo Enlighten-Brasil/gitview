@@ -10,7 +10,7 @@ const MAX_LOG_LINES = 300
 
 // ---------------------------------------------------------------------------
 // envelopes dos eventos SSE (issue #42) — o mesmo shape dos `send(...)` de
-// scripts/collect-plugin.ts e scripts/setup-plugin.ts
+// scripts/api-plugin.ts e scripts/setup-plugin.ts
 // ---------------------------------------------------------------------------
 /** envelope do evento `log` (linha de saída do script) */
 export interface SseLine { line: string }

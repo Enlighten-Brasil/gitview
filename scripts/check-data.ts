@@ -1,6 +1,6 @@
 /**
  * Sanity check dos JSONs gerados pelos coletores — roda no fim do `pnpm collect`
- * (e como último passo do /__collect na UI). Não regenera nada: lê public/data/*
+ * (e como último passo do job global na UI). Não regenera nada: lê public/data/*
  * (mais o data/gitview.db quando existe — só para avisos, nunca para asserts)
  * e falha (exit 1) se o shape quebrar, antes de a UI estranhar os dados.
  *

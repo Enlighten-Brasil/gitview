@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Passo 3 do wizard: clonar os repos escolhidos (SSE /__setup/apply) e rodar a
- * primeira coleta (SSE /__collect) em sequência. O progresso vive nos refs de
+ * primeira coleta (fila de jobs /api/jobs) em sequência. O progresso vive nos refs de
  * módulo (setup.ts/collect.ts), então trocar de rota não mata a execução — ao
  * voltar, o log continua de onde parou.
  */

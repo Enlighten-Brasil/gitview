@@ -91,7 +91,7 @@ export function pollDeviceFlow(deviceCode: string, signal?: AbortSignal): Promis
 // limpeza local (o "pnpm clean" da UI): apaga banco + JSONs; com repos, os clones
 // ---------------------------------------------------------------------------
 export async function cleanLocalData(repos: boolean): Promise<string[]> {
-  const { removed } = await getJson<{ removed: string[] }>(`/__clean${repos ? '?repos=1' : ''}`)
+  const { removed } = await postJson<{ removed: string[] }>('/api/maintenance/clean', { repos })
   return removed
 }
 

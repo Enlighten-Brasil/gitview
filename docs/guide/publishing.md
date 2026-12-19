@@ -13,7 +13,7 @@ The dashboard reads only the JSONs in `public/data/`: the 8 fixed ones — `stat
 
 ## What doesn't exist in the static build
 
-The write endpoints — the local REST API (`/api/*`) and the legacy `/__*` middleware (`/__setup/*`, `/__collect`, `/__clean`, `/__team/config`, `/__team/github`) — are dev-server middleware and don't enter the `dist/`.
+The write endpoints — the local REST API (`/api/*`, including the job queue) and the legacy `/__*` middleware (`/__setup/*`, `/__team/config`, `/__team/github`) — are dev-server middleware and don't enter the `dist/`.
 
 | Feature | `pnpm dev` | static build |
 |---|---|---|

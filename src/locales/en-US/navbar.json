@@ -8,5 +8,11 @@
   "navbar.collectError": "collection error",
   "navbar.collecting": "collecting {step}…",
   "navbar.collectDone": "data updated",
-  "navbar.collectFull": "full collect (--full)"
+  "navbar.collectFull": "full collect (--full)",
+  "navbar.jobs.title": "jobs in progress",
+  "navbar.jobs.global": "global (collectors)",
+  "navbar.jobs.queued": "queued",
+  "navbar.jobs.done": "done",
+  "navbar.jobs.error": "error",
+  "navbar.jobs.interrupted": "interrupted"
 }

@@ -32,7 +32,7 @@ On every `collect.ts` run: repos outside the selection are pruned from the datab
 
 ## Light re-collection
 
-`GET /__collect?light=1` (the **salvar + recoletar** (save + re-collect) button in `/teams`) runs `collect.ts --reaggregate`, incremental `collect-github.ts`, `collect-team.ts` and `check-data.ts` — the same steps as `pnpm collect:reaggregate` on the CLI. It skips the git scan, releases, branches and graph: team edits change identity, not history — and without a fetch, re-enumerating branches or re-walking the topology would return exactly what the last full collection produced, at a cost. Existing `graph-*.json` files survive the light re-collection untouched (nothing rewrites or deletes them); the gate validates the files present, and a repo of `stats.json` without its graph file is a warning, not an error — only a full collection generates it.
+`POST /api/collect/light` (the **salvar + recoletar** (save + re-collect) button in `/teams`, a light `global` job in the queue) runs `collect.ts --reaggregate`, incremental `collect-github.ts`, `collect-team.ts` and `check-data.ts` — the same steps as `pnpm collect:reaggregate` on the CLI. It skips the git scan, releases, branches and graph: team edits change identity, not history — and without a fetch, re-enumerating branches or re-walking the topology would return exactly what the last full collection produced, at a cost. Existing `graph-*.json` files survive the light re-collection untouched (nothing rewrites or deletes them); the gate validates the files present, and a repo of `stats.json` without its graph file is a warning, not an error — only a full collection generates it.
 
 ## Managed clones: fetch and read-only
 
@@ -60,7 +60,7 @@ Insert rules do not reach rows already stored, and removed aliases do not revert
 
 ## check-data.ts: the gate
 
-`pnpm check:data` runs standalone and as the last step of `pnpm collect` and `/__collect`. It only reads `public/data/`; a structure or invariant error takes the collection down with exit 1.
+`pnpm check:data` runs standalone and as the last step of `pnpm collect` and of the `global` job in the UI. It only reads `public/data/`; a structure or invariant error takes the collection down with exit 1.
 
 - **Structure**: every file exists, parses to a top-level object and has a valid ISO `generatedAt`. Legacy list checks are preserved; every `report-commits.json` row is checked for full hash, UTC ISO date, canonical day, non-negative counters, scope union, uniqueness and deterministic order. Per-file invariants in [Data model](./data-model.md).
 - **Report reconciliation**: commits/additions/deletions are compared bidirectionally for every `[day, repo, author, scope]` group against `daily.json`, then against `stats.json` totals, prod/progress counts, per-author/per-repo maps and available `byScope` axes. Missing, extra or moved rows fail even when global sums are compensated.
