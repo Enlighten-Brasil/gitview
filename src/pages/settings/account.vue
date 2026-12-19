@@ -22,7 +22,7 @@ async function refresh(mode: 'reload' | 'poll' = 'poll') {
     error.value = null
   }
   else if (mode === 'reload') {
-    error.value = 'não foi possível consultar o dev server (/__setup/status)'
+    error.value = 'não foi possível consultar a API local (/api/status)'
   }
   loading.value = false
 }

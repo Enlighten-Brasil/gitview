@@ -37,7 +37,7 @@ export interface OrgEntry { login: string, personal?: boolean }
 export interface RepoEntry { name: string, archived: boolean, pushed_at: string | null, private: boolean }
 
 export function fetchSetupStatus(opts: { refs?: boolean } = {}): Promise<SetupStatus> {
-  return getJson(`/__setup/status${opts.refs ? '?refs=1' : ''}`)
+  return getJson(`/api/status${opts.refs ? '?refs=1' : ''}`)
 }
 
 /** salva as refs do card "Refs dos repositórios" no .env (dev only) */
@@ -71,20 +71,20 @@ export type DeviceFlowPoll
 // PAT colado + desconexão
 // ---------------------------------------------------------------------------
 export function submitGithubToken(token: string): Promise<{ login: string }> {
-  return postJson<{ login: string }>('/__auth/token', { token })
+  return postJson<{ login: string }>('/api/auth/token', { token })
 }
 
 export function githubLogout(): Promise<{ ok: true }> {
-  return postJson<{ ok: true }>('/__auth/logout', {})
+  return postJson<{ ok: true }>('/api/auth/logout', {})
 }
 
 export function startDeviceFlow(): Promise<DeviceFlowStart> {
-  return getJson('/__auth/device')
+  return getJson('/api/auth/device')
 }
 
 export function pollDeviceFlow(deviceCode: string, signal?: AbortSignal): Promise<DeviceFlowPoll> {
   // permite abortar o poll em voo quando o fluxo é cancelado/desmontado
-  return postJson<DeviceFlowPoll>('/__auth/device/poll', { deviceCode }, { signal })
+  return postJson<DeviceFlowPoll>('/api/auth/device/poll', { deviceCode }, { signal })
 }
 
 // ---------------------------------------------------------------------------

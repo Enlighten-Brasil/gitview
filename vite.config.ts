@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import { getFileBasedRouteName } from 'vue-router/unplugin'
 import VueRouter from 'vue-router/vite'
+import { apiPlugin } from './scripts/api-plugin'
 import { collectPlugin } from './scripts/collect-plugin'
 import { loadConfig } from './scripts/lib/config'
 import { setupPlugin } from './scripts/setup-plugin'
@@ -54,6 +55,7 @@ export default defineConfig({
       module: 'petite-vue-i18n',
       dropMessageCompiler: true,
     }),
+    apiPlugin(),
     collectPlugin(),
     setupPlugin(),
     ui({

@@ -13,7 +13,7 @@ O dashboard lê só os JSONs de `public/data/`: os 8 fixos — `stats.json`, `da
 
 ## O que não existe no build estático
 
-Os endpoints de escrita (`/__setup/*`, `/__auth/*`, `/__collect`, `/__clean`, `/__team/config`, `/__team/github`) são middleware do dev server e não entram no `dist/`.
+Os endpoints de escrita — a API REST local (`/api/*`) e os legados `/__*` (`/__setup/*`, `/__collect`, `/__clean`, `/__team/config`, `/__team/github`) — são middleware do dev server e não entram no `dist/`.
 
 | Recurso | `pnpm dev` | Build estático |
 |---|---|---|

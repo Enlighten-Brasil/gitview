@@ -66,6 +66,6 @@ Lê os oito JSONs fixos e checa estrutura e invariantes entre arquivos, incluind
 
 ## O que é dev only
 
-O `dist` do `pnpm build` busca só os JSONs de `public/data/`; o wizard (`/setup/*`), as Configurações (`/settings`) e os endpoints `/__*` (`/__collect`, `/__setup/*`, `/__auth/*`, `/__team/*`, `/__clean`) só existem no dev server.
+O `dist` do `pnpm build` busca só os JSONs de `public/data/`; o wizard (`/setup/*`), as Configurações (`/settings`) e os endpoints de escrita — a API REST local (`/api/*`, hoje auth/status) e os legados `/__*` (`/__collect`, `/__setup/*`, `/__team/*`, `/__clean`) — só existem no dev server.
 
 Deploy de produção: rodar os coletores onde os dados precisam estar frescos e publicar `dist` + `public/data/`. Sem servidor, sem banco, sem token na máquina que serve o dashboard.

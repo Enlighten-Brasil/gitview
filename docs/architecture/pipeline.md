@@ -66,6 +66,6 @@ Reads the eight fixed JSONs and checks structure and cross-file invariants, incl
 
 ## What is dev-only
 
-The `dist` from `pnpm build` fetches only the JSONs in `public/data/`; the wizard (`/setup/*`), *Configurações* (Settings, `/settings`) and the `/__*` endpoints (`/__collect`, `/__setup/*`, `/__auth/*`, `/__team/*`, `/__clean`) exist only in the dev server.
+The `dist` from `pnpm build` fetches only the JSONs in `public/data/`; the wizard (`/setup/*`), *Configurações* (Settings, `/settings`) and the write endpoints — the local REST API (`/api/*`, auth/status today) and the legacy `/__*` ones (`/__collect`, `/__setup/*`, `/__team/*`, `/__clean`) — exist only in the dev server.
 
 Production deploy: run the collectors where the data needs to be fresh and publish `dist` + `public/data/`. No server, no database, no token on the machine serving the dashboard.

@@ -1,20 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import type { Config, DevProfile, TeamConfig } from './lib/config'
-import type { RepoInfo } from './lib/repos'
 import { Buffer } from 'node:buffer'
 /**
- * Plugin Vite (apenas dev): endpoints locais pro onboarding pela UI.
+ * Plugin Vite (apenas dev): endpoints locais do wizard e das Configurações.
  *
- *  GET  /__setup/status                     auth, reposRoot atual, defaults
- *                                           (?refs=1: + productionRef/integrationRefs
- *                                           da config e o resolvido por repo —
- *                                           card "Refs dos repositórios")
  *  POST /__setup/refs                       { productionRef, integrationRefs } → .env
- *  POST /__auth/device                      inicia o device flow (requer client id)
- *  POST /__auth/device/poll                 { deviceCode } -> pending/ok (grava o token)
- *  POST /__auth/token                       { token } — PAT colado (valida antes de gravar)
- *  POST /__auth/logout                      limpa o token do .env
  *  GET  /__setup/orgs                       orgs do usuário autenticado
  *  GET  /__setup/repos?org=X                repos da org (ou pessoais com org=@user)
  *  GET  /__setup/apply?org=X&repos=a,b,c    SSE: clona os faltantes em data/repos
@@ -22,7 +13,11 @@ import { Buffer } from 'node:buffer'
  *                                           clones gerenciados) e grava o .env
  *  GET  /__clean[?repos=1]                  apaga banco + JSONs (com repos=1 apaga
  *                                           também os clones) — o "pnpm clean" da UI
+ *  GET  /__team/github                      membros + times da org
+ *  GET/POST /__team/config                  lê/grava devProfiles + teams
  *
+ * Auth e status migraram para a API REST local (/api/* — scripts/api-plugin.ts,
+ * issue #322); os demais endpoints migram nas issues filhas da v2.
  * Mesmo modelo do collect-plugin: só existe no dev server; localhost apenas.
  */
 import { spawn } from 'node:child_process'
@@ -32,9 +27,8 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { cleanLocalData } from './lib/clean'
 import { loadConfig, rootDir, saveConfig } from './lib/config'
-import { currentUser, devicePoll, deviceStart, getToken, listOrgMembers, listOrgRepos, listOrgs, listOrgTeams, listUserRepos } from './lib/github'
-import { displayRefName, resolveIntegRefsAsync, resolveProdRefAsync } from './lib/refs'
-import { cloneBare, discoverRepos, MANAGED_REPOS_DIR, mapPool, resolveReposRootSafe } from './lib/repos'
+import { currentUser, getToken, listOrgMembers, listOrgRepos, listOrgs, listOrgTeams, listUserRepos } from './lib/github'
+import { cloneBare, discoverRepos, MANAGED_REPOS_DIR, mapPool } from './lib/repos'
 
 const tsxCli = join(rootDir, 'node_modules', 'tsx', 'dist', 'cli.mjs')
 
@@ -203,60 +197,8 @@ function sanitizeTeams(input: unknown): TeamConfig[] {
 }
 
 // ---------------------------------------------------------------------------
-// refs de produção/integração (card "Refs dos repositórios" em /settings)
+// refs: sanitização do POST /__setup/refs (o hint resolvido vive em api-plugin.ts)
 // ---------------------------------------------------------------------------
-interface RepoRefs {
-  name: string
-  /** produção resolvida (nome curto) — null só quando nada é resolvível (error) */
-  production: string | null
-  /** integração resolvida (filtrada por existência no repo); vazia é legítimo */
-  integration: string[]
-  /** GITVIEW_PRODUCTION_REF explícito não existe neste repo — a coleta cai na detecção automática */
-  productionFallback: boolean
-  error?: string
-}
-
-/**
- * Cache por processo da resolução: o hint spawna git por repo (~0,5s/repo em
- * Windows), então /__setup/status?refs=1 só recalcula quando reposRoot, o
- * conjunto de repos ou os valores configurados mudam (o save troca a chave).
- * Fetch nos clones durante a coleta só reflete no restart do dev server —
- * aceitável para um hint somente-leitura.
- */
-let refsCache: { key: string, resolved: RepoRefs[] } | null = null
-
-/**
- * Resolução async (#134): spawn streaming por repo — o event loop do dev
- * server fica livre durante a 1ª resolução (antes o spawnSync bloqueava ~6s).
- * Sequencial de propósito: preserva a ordem dos warns entre repos.
- */
-async function resolveAllRefs(config: Config, reposRoot: string, repos: RepoInfo[]): Promise<RepoRefs[]> {
-  const key = JSON.stringify([reposRoot, repos.map(r => r.name), config.productionRef ?? '', config.integrationRefs ?? []])
-  if (refsCache?.key === key)
-    return refsCache.resolved
-  const explicit = displayRefName(config.productionRef?.trim() || '')
-  const resolved: RepoRefs[] = []
-  for (const r of repos) {
-    try {
-      // #141: o resolvedor devolve a forma resolvível (pode ser longa); o hint
-      // de /settings é exibição — segue com nome curto via displayRefName
-      const production = displayRefName(await resolveProdRefAsync(r.path, config.productionRef))
-      resolved.push({
-        name: r.name,
-        production,
-        integration: (await resolveIntegRefsAsync(r.path, config.integrationRefs)).map(displayRefName),
-        productionFallback: !!explicit && explicit !== production,
-      })
-    }
-    catch (err) {
-      // repo sem ref de produção resolvível é erro no seam — vira linha com error, não 500
-      resolved.push({ name: r.name, production: null, integration: [], productionFallback: false, error: String((err as Error).message ?? err) })
-    }
-  }
-  refsCache = { key, resolved }
-  return resolved
-}
-
 /** nome de ref aceitável no .env (sem aspa/quebra — quoteEnvValue já recusa); '' = limpar */
 function sanitizeRef(v: unknown, field: string): string {
   if (typeof v !== 'string')
@@ -293,53 +235,15 @@ export function setupPlugin(): Plugin {
     name: 'gitview-setup',
     apply: 'serve',
     configureServer(server) {
-      // status geral do ambiente (?refs=1: + refs configuradas e resolvidas por repo)
-      server.middlewares.use('/__setup/status', async (req, res) => {
-        try {
-          const config = loadConfig()
-          const reposRoot = resolveReposRootSafe(config)
-          const repos = reposRoot ? discoverRepos(reposRoot) : []
-          // o hint por repo spawna git (~0,5s/repo): só com ?refs=1, com cache por
-          // processo — o status base (guard/wizard/poll de auth) continua barato
-          const wantRefs = new URL(req.url ?? '', 'http://localhost').searchParams.get('refs') === '1'
-          const auth = getToken()
-          let login: string | null = null
-          if (auth) {
-            try {
-              login = (await currentUser(auth.token)).login
-            }
-            catch {
-              login = null // token inválido/expirado — UI trata como não autenticado
-            }
-          }
-          json(res, 200, {
-            auth: auth && login ? { login, via: auth.via } : null,
-            oauthConfigured: !!config.githubClientId,
-            reposRoot,
-            repos: repos.map(r => r.name),
-            hasData: existsSync(join(rootDir, 'public', 'data', 'stats.json')),
-            defaultOrg: config.githubOrg ?? null,
-            defaultRepos: config.defaultRepos ?? [],
-            productionRef: config.productionRef ?? null,
-            integrationRefs: config.integrationRefs ?? [],
-            ...(wantRefs ? { resolvedRefs: reposRoot ? await resolveAllRefs(config, reposRoot, repos) : [] } : {}),
-          })
-        }
-        catch (err) {
-          json(res, 500, { error: String((err as Error).message ?? err) })
-        }
-      })
-
       // refs de produção/integração do card "Refs dos repositórios" (/settings):
       // grava GITVIEW_PRODUCTION_REF / GITVIEW_INTEGRATION_REFS no .env via
       // saveConfig (linha a linha, preserva comentários). Sem validação contra
       // os repos: ref inexistente cai no fallback por repo com warn na coleta
       // (comportamento do seam scripts/lib/refs.ts). A leitura do resolvido é
-      // o GET /__setup/status?refs=1 acima. Prefixo novo dentro de /__setup —
-      // não colide com /status, /orgs, /repos nem /apply (connect casa por prefixo).
+      // o GET /api/status?refs=1 (api-plugin.ts).
       server.middlewares.use('/__setup/refs', async (req, res) => {
         if (req.method !== 'POST') {
-          json(res, 405, { error: 'use GET /__setup/status?refs=1 para ler as refs' })
+          json(res, 405, { error: 'use GET /api/status?refs=1 para ler as refs' })
           return
         }
         const body = await readBody(req)
@@ -367,84 +271,6 @@ export function setupPlugin(): Plugin {
         catch (err) {
           json(res, 400, { error: String((err as Error).message ?? err) })
         }
-      })
-
-      // device flow: poll (grava o token no .env ao concluir)
-      // ATENÇÃO: registrado ANTES do '/__auth/device' — o connect casa por
-      // prefixo, então '/__auth/device' engoliria '/__auth/device/poll'.
-      server.middlewares.use('/__auth/device/poll', async (req, res) => {
-        const clientId = loadConfig().githubClientId
-        if (!clientId) {
-          json(res, 409, { error: 'oauth_not_configured' })
-          return
-        }
-        const body = await readBody(req)
-        if (!body) {
-          json(res, 400, { error: 'corpo JSON inválido' })
-          return
-        }
-        const deviceCode = String(body.deviceCode ?? '')
-        if (!deviceCode) {
-          json(res, 400, { error: 'deviceCode ausente' })
-          return
-        }
-        try {
-          const result = await devicePoll(clientId, deviceCode)
-          if (result.status === 'ok') {
-            saveConfig({ githubToken: result.token })
-            const login = (await currentUser(result.token)).login
-            json(res, 200, { status: 'ok', login })
-            return
-          }
-          json(res, 200, result)
-        }
-        catch (err) {
-          json(res, 500, { error: String((err as Error).message ?? err) })
-        }
-      })
-
-      // device flow: início
-      server.middlewares.use('/__auth/device', async (req, res) => {
-        const clientId = loadConfig().githubClientId
-        if (!clientId) {
-          json(res, 409, { error: 'oauth_not_configured' })
-          return
-        }
-        try {
-          json(res, 200, await deviceStart(clientId))
-        }
-        catch (err) {
-          json(res, 500, { error: String((err as Error).message ?? err) })
-        }
-      })
-
-      // PAT colado na UI: valida na API antes de gravar no .env
-      server.middlewares.use('/__auth/token', async (req, res) => {
-        const body = await readBody(req)
-        if (!body) {
-          json(res, 400, { error: 'corpo JSON inválido' })
-          return
-        }
-        const token = String(body.token ?? '').trim()
-        if (!token) {
-          json(res, 400, { error: 'token ausente' })
-          return
-        }
-        try {
-          const user = await currentUser(token)
-          saveConfig({ githubToken: token })
-          json(res, 200, { login: user.login })
-        }
-        catch (err) {
-          json(res, 401, { error: `token inválido ou sem acesso — ${(err as Error).message}` })
-        }
-      })
-
-      // desconectar: limpa a chave do .env (se o gh CLI estiver logado, ele
-      // continua servindo de ponte — a UI reflete isso no próximo status)
-      server.middlewares.use('/__auth/logout', async (_req, res) => {
-        saveConfig({ githubToken: '' })
-        json(res, 200, { ok: true })
       })
 
       // orgs do usuário (+ entrada pseudo pra repos pessoais)
