@@ -1,55 +1,47 @@
 ---
-title: The setup wizard
-description: "What each /setup step does: connect GitHub, pick repos, clone, collect and set up the team."
+title: Setup — connect GitHub
+description: "The v2 setup is just connecting GitHub: /setup and /setup/github. Repositories are added one by one from the /repos page."
 ---
 
-# The setup wizard
+# Setup — connect GitHub
 
-With no collected data, the wizard (route `/setup`) is the only way in: it connects GitHub, clones the repos you pick and runs the first collection. Three steps plus one optional. The UI shows **Configurar gitview** with the indicator "passo 1 de 3 — conectar o GitHub".
+In the v2 the setup is **only GitHub authentication**. There is no wizard of steps: with no collected data, the app opens `/setup` (which resolves to `/setup/github`) and, once you are authenticated, goes to `/repos` — the repositories page, empty, with the **adicionar repositório** (add repository) call to action.
 
-| step | route | what it does |
-|---|---|---|
-| 1 · connect GitHub | `/setup/github` | authenticates via device flow, PAT or `gh` bridge |
-| 2 · choose repositories | `/setup/repos` | picks the org, ticks the repositories |
-| 3 · clone and collect | `/setup/collect` | bare clones in `data/repos/`, first collection |
-| 4 · set up the team (optional) | `/setup/team` | links unmapped identities to devs |
+| route | what it does |
+|---|---|
+| `/setup` | decides the entry point from the auth state (`/setup/github` without auth, `/repos` with auth) |
+| `/setup/github` | connects your GitHub account (device flow, PAT or `gh` bridge) |
 
-## Step 1: connect GitHub
+## Connecting GitHub
 
-Follow one of the three authentication paths in [Connecting GitHub](./connecting-github.md). When the status shows **Conectado como @\<login\>**, the **continuar** button moves to step 2.
+Follow one of the three authentication paths in [Connecting GitHub](./connecting-github.md). When the status shows **Conectado como @\<login\>**, the **continuar** button moves to `/repos`. To change or disconnect the account later, use Settings → **Conta GitHub** (`/settings/account`).
 
-## Step 2: choose repositories
+## From here: add repositories
 
-Pick the org, search and tick the repositories; the **clonar e coletar** (clone and collect) button moves on. Pre-selection comes from `GITVIEW_DEFAULT_REPOS` (empty = all non-archived) and the selection survives F5. Picker details are in [Repositories](./repositories.md).
+`/repos` is the repository CRUD ([Repositories](./repositories.md)):
 
-## Step 3: clone and collect
+1. click **adicionar repositório**;
+2. pick the organization and search the repository;
+3. click **adicionar** — the repository is registered and a **collection job** starts in the background (phases `clone → fetch → scan → classify → prune → compose`), shown in the row (current phase, `done/total`, log);
+4. when the job finishes the dashboard data is reloaded — the repo is in the charts.
 
-One screen, two phases:
+Repositories are added **one at a time**; a job per repository, and "atualizar todos" (refresh all) fans out one job per repo plus a global job (PRs, branches, graph, releases, team). The queue lives in the navbar ↻ popover.
 
-1. **clone**: the missing repos become bare clones in `data/repos/`, in parallel;
-2. **collect**: the first collection runs with live progress in an expandable log.
+## Reopening / re-running later
 
-Switching routes does not interrupt the run; when you come back, the log continues where it stopped. At the end, **abrir dashboard** (open dashboard) moves to step 4 (or straight to the dashboard) and **voltar** (back) returns to step 2. What lands on disk: the clones, the database at `data/gitview.db` and the JSONs in `public/data/`. Those JSONs are validated at the end of every collection; if validation fails, the collection fails.
-
-## Step 4: set up the team (optional)
-
-Only appears when the collection found git authors or GitHub logins without a mapping. **unificar agora** (unify now) opens the identity editor at `/teams#sem-mapeamento`; **pular — abrir dashboard** (skip, open dashboard) goes straight to the dashboard. With no candidates the screen shows **Nenhuma identidade sem mapear** (no unmapped identities) and **abrir dashboard** moves on directly. It is the only `/setup` route that stays accessible once data exists.
-
-## Reopening later
-
-With collected data, `/setup` redirects to Settings (`/settings`, the **Config** item in the rail, dev only). There you manage repositories and use **recoletar tudo** (re-collect everything), **limpar e recoletar** (clear and re-collect) or **apagar dados** (delete data); each action's effect is in [Data maintenance](../configuration/maintenance.md).
+With collected data, `/setup*` redirects to Settings (`/settings`, the **Config** item in the rail, dev only). There you use **recoletar tudo** (re-collect everything), **limpar e recoletar** (clear and re-collect) or **apagar dados** (delete data) — deleting data returns to `/setup` (or `/repos` with auth). Each action's effect is in [Data maintenance](../configuration/maintenance.md). Identities without a mapping are unified at `/teams#sem-mapeamento` (banner on the dashboard).
 
 :::warning
-The wizard and Settings only exist in the dev server. In the static build (`pnpm build`), `/setup` shows the alert **Setup disponível apenas em modo dev** (setup available in dev mode only). With no collected data in the dist, the alert also explains what is missing and links out to the project documentation.
+Setup and Settings only exist in the dev server. In the static build (`pnpm build`), `/setup` shows the alert **Setup disponível apenas em modo dev** (setup available in dev mode only). With no collected data in the dist, the alert also explains what is missing and links out to the project documentation.
 :::
 
 ## From the terminal
 
-`pnpm setup` runs the same clone flow in the terminal:
+`pnpm setup` clones repositories in the terminal (it does not replace the UI flow — it is a shortcut to fill `data/repos/`):
 
 ```bash
 pnpm setup              # interactive picker ("all" = non-archived, Enter = GITVIEW_DEFAULT_REPOS)
 pnpm setup -- --yes     # no questions; requires GITVIEW_GITHUB_ORG
 ```
 
-It uses the token from `.env` (or from `gh`, if logged in), clones the missing repos into `data/repos/` and writes `GITVIEW_REPOS_ROOT=data/repos` to `.env`. If a repos folder already exists outside `data/repos`, it asks before migrating. At the end it prints the next commands.
+It uses the token from `.env` (or from `gh`, if logged in), clones the missing repos into `data/repos/` and writes `GITVIEW_REPOS_ROOT=data/repos` to `.env`. At the end it prints the next commands.

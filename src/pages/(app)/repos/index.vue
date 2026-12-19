@@ -28,6 +28,7 @@ import PageShell from '@/components/ui/PageShell.vue'
 import Panel from '@/components/ui/Panel.vue'
 import StatusPill from '@/components/ui/StatusPill.vue'
 import { useConfirm } from '@/composables/useConfirm'
+import { stats } from '@/data'
 import { activeJobFor, collectRepo, lastJobFor } from '@/jobs'
 import { addRepo, deleteRepo, listOrgRepos, listOrgs, listRepos, patchRepo } from '@/repos-api'
 import { addMatches as filterMatches, orgValue, refsSummary } from '@/repos-helpers'
@@ -340,8 +341,10 @@ const analysisOpen = ref(false)
       </AsyncState>
     </Panel>
 
-    <!-- seção Análise: painéis cross-repo recolhidos até a reformulação do menu -->
-    <Panel :title="t('ui.repos.analysis')" icon="i-lucide-chart-column">
+    <!-- seção Análise: painéis cross-repo recolhidos até a reformulação do menu.
+         Sem dados coletados (primeiro acesso em dev) não há o que analisar: a
+         página é só o CRUD. -->
+    <Panel v-if="stats" :title="t('ui.repos.analysis')" icon="i-lucide-chart-column">
       <template #actions>
         <UButton
           size="xs"
@@ -375,7 +378,7 @@ const analysisOpen = ref(false)
     </Panel>
 
     <!-- releases seguem visíveis (âncora #releases usada pelas rotas/links) -->
-    <section id="releases" class="scroll-mt-16">
+    <section v-if="stats" id="releases" class="scroll-mt-16">
       <RepoReleasesGrid />
     </section>
 

@@ -5,18 +5,18 @@ description: "Escolha dos repositórios do dashboard, como os clones gerenciados
 
 # Repositórios
 
-O gitview lê os repositórios de uma pasta, `data/repos/` por padrão. O wizard preenche a pasta com clones gerenciados, ou você aponta `GITVIEW_REPOS_ROOT` para clones que já existem.
+O gitview lê os repositórios de uma pasta, `data/repos/` por padrão. O CRUD de `/repos` preenche a pasta com clones gerenciados (adicionar um repo roda um job com fase `clone`), ou você aponta `GITVIEW_REPOS_ROOT` para clones que já existem.
 
-## Como escolher os repositórios
+## Adicionar repositórios
 
-O picker do passo 2 (`/setup/repos`) e de Configurações → **gerenciar repositórios** lista os repos pela API do GitHub:
+`/repos` é o CRUD de repositórios (o layout da página está em [Padrões de UI](../contributing/ui-patterns.md)). **adicionar repositório** abre um modal que lista os repos pela API do GitHub:
 
 - **organização**: suas orgs, mais a entrada `<login> (pessoal)` com seus repos pessoais;
 - **buscar repositórios**: filtra a lista enquanto você digita;
-- pré-seleção: o CSV de `GITVIEW_DEFAULT_REPOS`; vazio = todos os não arquivados. Atalhos **padrão do time**, **todos**, **nenhum**;
-- badges: **arquivado** (não selecionável) e **atual** (já no dashboard, ao gerenciar).
+- repos já registrados ficam escondidos;
+- badges: **private** e **archived**.
 
-Só os repos que faltam são clonados, em paralelo. No modo gerenciar, desmarcar um repo atual apaga o clone do disco após a confirmação **Apagar repositórios do disco?** → **apagar e aplicar**. A remoção é sempre explícita: o gitview nunca faz prune de clones só porque saíram da lista.
+O repositório é adicionado **um a um** (`POST /api/repos`): o registro dispara um job de coleta em segundo plano (`clone → fetch → scan → classify → prune → compose`), visível na linha — fase atual, `done/total`, log. "Atualizar todos" faz fan-out de um job por repo mais um global. Remover um repo gerenciado passa pelo diálogo de confirmação e pode purgar o clone e os commits coletados (`DELETE /api/repos/:id?purge=1`). A remoção é sempre explícita: o gitview nunca faz prune de clones só porque saíram da lista.
 
 ## O que são os clones gerenciados
 

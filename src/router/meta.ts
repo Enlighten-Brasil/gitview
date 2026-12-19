@@ -26,12 +26,10 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** precisa de dados coletados (stats.json); sem dados o guard leva a /setup */
     requiresData?: boolean
-    /** rota do wizard de onboarding; com dados o guard leva a /settings */
+    /** rota do onboarding (só conectar o GitHub); com dados o guard leva a /settings */
     onboarding?: boolean
-    /** usa endpoints locais (/__*): build estático não entra */
+    /** usa endpoints locais (/__*, /api/*): build estático não entra */
     requiresServer?: boolean
-    /** passo mínimo do wizard (2 repos, 3 coletar, 4 time opcional) — 2/3 exigem auth; 4 exige dados coletados */
-    setupStep?: number
     /** seção ativa na rail (nav.ts) — substitui o match por prefixo */
     section?: 'dashboards' | 'teams' | 'prs' | 'branches' | 'repos' | 'reports' | 'settings' | null
     /**

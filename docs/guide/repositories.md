@@ -5,18 +5,18 @@ description: "Choosing the dashboard's repositories, how managed clones stay fre
 
 # Repositories
 
-gitview reads repositories from one folder, `data/repos/` by default. The wizard fills the folder with managed clones, or you point `GITVIEW_REPOS_ROOT` at clones that already exist.
+gitview reads repositories from one folder, `data/repos/` by default. The `/repos` CRUD fills the folder with managed clones (adding a repo runs a job with a `clone` phase), or you point `GITVIEW_REPOS_ROOT` at clones that already exist.
 
-## Choosing the repositories
+## Adding repositories
 
-The step-2 picker (`/setup/repos`) and the one under Settings → **gerenciar repositórios** (manage repositories) list repos through the GitHub API:
+`/repos` is the repository CRUD (see [UI patterns](../contributing/ui-patterns.md) for the page layout). **adicionar repositório** opens a modal that lists repos through the GitHub API:
 
 - **organização**: your orgs, plus the `<login> (pessoal)` entry with your personal repos;
 - **buscar repositórios**: filters the list as you type;
-- pre-selection: the CSV in `GITVIEW_DEFAULT_REPOS`; empty = all non-archived. Shortcuts **padrão do time** (team default), **todos** (all), **nenhum** (none);
-- badges: **arquivado** (archived; not selectable) and **atual** (current; already in the dashboard, when managing).
+- repos already registered are hidden;
+- badges: **private** and **archived**.
 
-Only the missing repos are cloned, in parallel. In manage mode, unchecking a current repo deletes its clone from disk after the confirmation **Apagar repositórios do disco?** (Delete repositories from disk?) → **apagar e aplicar** (delete and apply). Removal is always explicit: gitview never prunes clones just because they left the list.
+The repository is added **one at a time** (`POST /api/repos`): the registration starts a background collection job (`clone → fetch → scan → classify → prune → compose`), shown in the row — current phase, `done/total`, log. "Atualizar todos" fans out one job per repo plus a global job. Removing a managed repo goes through the confirmation dialog and optionally purges the clone and the collected commits (`DELETE /api/repos/:id?purge=1`). Removal is always explicit: gitview never prunes clones just because they left the list.
 
 ## What managed clones are
 

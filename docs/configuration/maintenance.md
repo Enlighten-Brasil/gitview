@@ -25,11 +25,11 @@ Everything the dashboard shows is generated data: the database and the JSONs reb
 | **salvar + recoletar** (`/teams`) | light re-collection: re-applies aliases, no git scan | you changed an identity or profile |
 | **recoletar tudo** (re-collect all) | full collection without deleting the database | stale or incomplete numbers |
 | **limpar e recoletar** (clean and re-collect) | wipes database + JSONs and runs the full collection | new config must apply to the whole history |
-| **apagar dados** (delete data) | wipes without collecting and returns to the wizard | switching org or handing over the machine |
+| **apagar dados** (delete data) | wipes without collecting and returns to the setup (`/setup` → `/repos`) | switching org or handing over the machine |
 
 - The **Manutenção dos dados locais** (local data maintenance) card in **Config** → **Geral** holds the last three actions, with a live collector log. The card and the ↻ button exist on the dev server only.
 - Cleaning before re-collecting is what fixes a number computed with the wrong config: new `GITVIEW_EXCLUDE_PATHS`, a removed alias, a merge still stored in the database.
-- The **apagar também os clones (data/repos)** switch applies only to **apagar dados**; the next collection re-clones everything. After that the app returns to `/setup`, same as the first run.
+- The **apagar também os clones (data/repos)** switch applies only to **apagar dados**; the next collection re-clones everything. After that the app returns to `/setup`, same as the first run (with the GitHub account still connected it lands on `/repos`, empty).
 
 ## From the CLI
 

@@ -103,7 +103,7 @@ async function wipeAndRecollect() {
   startCollect(false, true)
 }
 
-// apagar sem recoletar: volta ao estado de primeira execução (wizard)
+// apagar sem recoletar: volta ao estado de primeira execução (setup → /repos vazio)
 const deleteRepos = ref(false)
 const deleting = ref(false)
 const deleteError = ref<string | null>(null)
@@ -112,8 +112,8 @@ async function deleteAllData() {
   const ok = await confirm({
     title: 'Apagar os dados locais?',
     description: deleteRepos.value
-      ? 'Banco, JSONs e os clones em data/repos serão apagados — volta ao assistente de configuração, sem recoletar.'
-      : 'Banco e JSONs são apagados (os clones em data/repos ficam) — volta ao assistente de configuração, sem recoletar.',
+      ? 'Banco, JSONs e os clones em data/repos serão apagados — volta ao setup, sem recoletar.'
+      : 'Banco e JSONs são apagados (os clones em data/repos ficam) — volta ao setup, sem recoletar.',
     confirmLabel: 'apagar dados',
   })
   if (!ok)
@@ -122,8 +122,8 @@ async function deleteAllData() {
   deleteError.value = null
   try {
     await cleanLocalData(deleteRepos.value)
-    toast.add({ title: 'Dados apagados', description: 'de volta ao assistente de configuração.', color: 'neutral' })
-    // derruba o estado de "tem dados" na memória e cai no wizard — sem reload
+    toast.add({ title: 'Dados apagados', description: 'de volta ao setup.', color: 'neutral' })
+    // derruba o estado de "tem dados" na memória e cai no setup — sem reload
     stats.value = null
     resetBoot()
     await router.replace('/setup')
@@ -298,7 +298,7 @@ async function deleteAllData() {
           O banco e os JSONs do dashboard são 100% regeneráveis a partir dos repositórios.
           Recoletar só gera dados novos;
           <strong>limpar e recoletar</strong> apaga e gera de novo na sequência;
-          <strong>apagar dados</strong> remove tudo e volta ao assistente de configuração
+          <strong>apagar dados</strong> remove tudo e volta ao setup
           (os clones em <code>data/repos</code> ficam, a menos que você marque a opção).
         </p>
 

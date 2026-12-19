@@ -136,30 +136,9 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/setup/collect': RouteRecordInfo<
-      '/setup/collect',
-      '/setup/collect',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/setup/github': RouteRecordInfo<
       '/setup/github',
       '/setup/github',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/setup/repos': RouteRecordInfo<
-      '/setup/repos',
-      '/setup/repos',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/setup/team': RouteRecordInfo<
-      '/setup/team',
-      '/setup/team',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -329,10 +308,7 @@ declare module 'vue-router/auto-routes' {
     'src/pages/setup/_parent.vue': {
       routes:
         | '/setup'
-        | '/setup/collect'
         | '/setup/github'
-        | '/setup/repos'
-        | '/setup/team'
       views:
         | 'default'
       pathParamNames:
@@ -346,33 +322,9 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
-    'src/pages/setup/collect.vue': {
-      routes:
-        | '/setup/collect'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
     'src/pages/setup/github.vue': {
       routes:
         | '/setup/github'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/setup/repos.vue': {
-      routes:
-        | '/setup/repos'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/setup/team.vue': {
-      routes:
-        | '/setup/team'
       views:
         | never
       pathParamNames:

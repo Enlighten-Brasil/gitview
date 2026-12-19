@@ -1,10 +1,11 @@
 /**
- * Cliente dos endpoints de onboarding (apenas dev — middleware do Vite,
- * não existe no build estático). Cobre auth (device flow/PAT/gh) e o setup
- * de repositórios (listar orgs/repos, clonar com progresso SSE).
+ * Cliente dos endpoints de setup/onboarding (apenas dev — middlewares do Vite,
+ * não existem no build estático). Cobre auth (device flow/PAT/gh via /api/auth),
+ * status (/api/status) e a limpeza local (/api/maintenance/clean).
+ * Na v2 (issue #327) o setup é SÓ conectar o GitHub: repos vêm do CRUD
+ * (`src/repos-api.ts`) e a coleta roda pela fila de jobs (`src/jobs.ts`).
  */
 import { getJson, postJson } from './api'
-import { useSseProgress } from './sse'
 
 export interface RepoRefs {
   name: string
@@ -33,9 +34,6 @@ export interface SetupStatus {
   resolvedRefs?: RepoRefs[]
 }
 
-export interface OrgEntry { login: string, personal?: boolean }
-export interface RepoEntry { name: string, archived: boolean, pushed_at: string | null, private: boolean }
-
 export function fetchSetupStatus(opts: { refs?: boolean } = {}): Promise<SetupStatus> {
   return getJson(`/api/status${opts.refs ? '?refs=1' : ''}`)
 }
@@ -43,14 +41,6 @@ export function fetchSetupStatus(opts: { refs?: boolean } = {}): Promise<SetupSt
 /** salva as refs do card "Refs dos repositórios" no .env (dev only) */
 export function saveRepoRefs(payload: { productionRef: string, integrationRefs: string[] }): Promise<{ ok: true, productionRef: string | null, integrationRefs: string[] }> {
   return postJson('/__setup/refs', payload)
-}
-
-export function fetchOrgs(): Promise<OrgEntry[]> {
-  return getJson('/api/github/orgs')
-}
-
-export function fetchRepos(org: string): Promise<RepoEntry[]> {
-  return getJson(`/api/github/repos?org=${encodeURIComponent(org)}`)
 }
 
 // ---------------------------------------------------------------------------
@@ -93,26 +83,4 @@ export function pollDeviceFlow(deviceCode: string, signal?: AbortSignal): Promis
 export async function cleanLocalData(repos: boolean): Promise<string[]> {
   const { removed } = await postJson<{ removed: string[] }>('/api/maintenance/clean', { repos })
   return removed
-}
-
-// ---------------------------------------------------------------------------
-// apply (clone) com progresso via SSE
-// ---------------------------------------------------------------------------
-const applyProgress = useSseProgress('/__setup/apply', {
-  busyMessage: 'já existe um setup em andamento',
-  disconnectMessage: 'conexão com o dev server caiu durante o setup',
-})
-
-export const setupApplying = applyProgress.running
-export const setupLog = applyProgress.log
-export const setupError = applyProgress.error
-export const setupDone = applyProgress.done
-
-export function startSetupApply(org: string, repos: string[], opts: { dry?: boolean, remove?: string[] } = {}) {
-  const params: Record<string, string> = { org, repos: repos.join(',') }
-  if (opts.dry)
-    params.dry = '1'
-  if (opts.remove?.length)
-    params.remove = opts.remove.join(',')
-  applyProgress.start(params)
 }

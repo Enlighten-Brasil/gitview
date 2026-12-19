@@ -17,7 +17,7 @@ Os endpoints de escrita — a API REST local (`/api/*`, incluindo a fila de jobs
 
 | Recurso | `pnpm dev` | Build estático |
 |---|---|---|
-| `/setup` (assistente) | funciona | não existe |
+| `/setup` (conectar o GitHub) | funciona | não existe |
 | `/settings` | funciona | não existe |
 | Botão de recoleta (↻) | funciona | não renderiza |
 | Edição em `/teams` | funciona | desabilitada |
