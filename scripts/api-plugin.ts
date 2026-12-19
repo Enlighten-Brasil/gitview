@@ -1,28 +1,32 @@
 /**
- * Plugin Vite (apenas dev) que expõe a API REST local em `/api/*` (issue #322).
+ * Plugin Vite (apenas dev) que expõe a API REST local em `/api/*` (issues
+ * #322/#323).
  *
  * Glue mínimo: lê corpo JSON, monta `URLSearchParams` e delega ao roteador
  * puro (`scripts/lib/api/router.ts`). Só loopback (a API escreve em disco —
  * `--host` não pode expor token/clone/banco para a rede) e só existe no dev
  * server: no build estático o endpoint não existe.
  *
- * As rotas de auth/status vêm de `scripts/lib/api/auth-routes.ts`; os plugins
- * antigos (`setup-plugin.ts`, `collect-plugin.ts`) seguem com o resto dos
- * endpoints até as issues filhas da v2 (#323+).
+ * Rotas: auth/status (`auth-routes.ts`), repos/CRUD + GitHub orgs/repos
+ * (`repos-routes.ts`). Os plugins antigos (`setup-plugin.ts`,
+ * `collect-plugin.ts`) seguem com o resto dos endpoints `/__*` até as issues
+ * filhas da v2 (#324+).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import type { AuthRoutesDeps, RepoRefs } from './lib/api/auth-routes'
-import type { ApiRoute } from './lib/api/router'
+import type { RepoRefs } from './lib/api/auth-routes'
+import type { Repo, RepoRegistry } from './lib/repos-registry'
 import { Buffer } from 'node:buffer'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { authRoutes } from './lib/api/auth-routes'
+import { reposRoutes } from './lib/api/repos-routes'
 import { createRouter, isLoopback } from './lib/api/router'
 import { loadConfig, rootDir, saveConfig } from './lib/config'
-import { currentUser, devicePoll, deviceStart, getToken } from './lib/github'
+import { currentUser, devicePoll, deviceStart, getToken, listOrgRepos, listOrgs, listUserRepos } from './lib/github'
 import { displayRefName, resolveIntegRefsAsync, resolveProdRefAsync } from './lib/refs'
-import { discoverRepos, resolveReposRootSafe } from './lib/repos'
+import { discoverRepos, MANAGED_REPOS_DIR, resolveReposRootSafe } from './lib/repos'
+import { readRegistry, repoRegistryPath, seedRegistry, writeRegistry } from './lib/repos-registry'
 
 /**
  * Cache por processo da resolução de refs: o hint spawna git por repo (~0,5 s
@@ -69,17 +73,122 @@ async function resolveAllRefs(): Promise<RepoRefs[]> {
   return resolved
 }
 
-const authDeps: AuthRoutesDeps = {
+const authDeps = {
   getConfig: loadConfig,
   auth: getToken,
   getUser: currentUser,
   startDevice: deviceStart,
   pollDevice: devicePoll,
   saveConfig,
-  reposRoot: config => resolveReposRootSafe(config),
-  discover: root => discoverRepos(root),
+  reposRoot: (config: ReturnType<typeof loadConfig>) => resolveReposRootSafe(config),
+  discover: (root: string) => discoverRepos(root),
   hasData: () => existsSync(join(rootDir, 'public', 'data', 'stats.json')),
   resolvedRefs: resolveAllRefs,
+}
+
+// ---------------------------------------------------------------------------
+// registro de repos (issue #323)
+// ---------------------------------------------------------------------------
+/**
+ * Lê o registro e aplica o seed dos clones existentes: o a maior parte das
+ * instalações já tem clones em `data/repos` (v1) e ganha as entradas na
+ * primeira leitura, sem migração manual. O seed considera todos os roots
+ * descobertos (`reposRoot` configurado + `data/repos`), não só o gerenciado.
+ */
+function loadRegistry(): RepoRegistry {
+  const config = loadConfig()
+  const discovered = new Map<string, { name: string, path: string }>()
+  const roots = new Set<string>([MANAGED_REPOS_DIR])
+  const configured = resolveReposRootSafe(config)
+  if (configured)
+    roots.add(configured)
+  for (const root of roots) {
+    if (!existsSync(root))
+      continue
+    for (const info of discoverRepos(root))
+      discovered.set(`${root}\0${info.name}`, info)
+  }
+  const current = readRegistry(repoRegistryPath)
+  const seeded = seedRegistry(current, [...discovered.values()])
+  if (seeded.repos.length !== current.repos.length)
+    writeRegistry(repoRegistryPath, seeded)
+  return seeded
+}
+
+function saveRegistry(registry: RepoRegistry): void {
+  writeRegistry(repoRegistryPath, registry)
+}
+
+/** apaga o clone do disco (só gerenciado) e as linhas do repo no banco */
+async function purgeRepo(repo: Repo): Promise<{ clone: boolean, rows: number }> {
+  let clone = false
+  // nunca apaga fora de data/repos — purge é destrutivo e o path pode ser externo
+  if (repo.source === 'managed' && repo.path.startsWith(MANAGED_REPOS_DIR)) {
+    if (existsSync(repo.path)) {
+      rmSync(repo.path, { recursive: true, force: true })
+      clone = true
+    }
+  }
+  let rows = 0
+  const dbPath = join(rootDir, 'data', 'gitview.db')
+  if (existsSync(dbPath)) {
+    try {
+      const { DatabaseSync } = await import('node:sqlite')
+      const db = new DatabaseSync(dbPath)
+      try {
+        const res = db.prepare('DELETE FROM commits WHERE repo = ?').run(repo.id)
+        rows = Number(res.changes)
+      }
+      finally {
+        db.close()
+      }
+    }
+    catch {
+      // banco ausente/ilegível não impede a remoção do registro; linhas ficam p/ o próximo clean
+    }
+  }
+  return { clone, rows }
+}
+
+/** refs resolvidas de UM repo, com as explícitas do registro como override do global */
+async function resolveRepoRefs(repo: Repo): Promise<RepoRefs> {
+  const config = loadConfig()
+  const productionCfg = repo.refs.production ?? config.productionRef
+  const integrationCfg = repo.refs.integration ?? config.integrationRefs
+  const explicit = displayRefName(repo.refs.production?.trim() || productionCfg?.trim() || '')
+  try {
+    const production = displayRefName(await resolveProdRefAsync(repo.path, productionCfg))
+    return {
+      name: repo.id,
+      production,
+      integration: (await resolveIntegRefsAsync(repo.path, integrationCfg)).map(displayRefName),
+      productionFallback: !!explicit && explicit !== production,
+    }
+  }
+  catch (err) {
+    return { name: repo.id, production: null, integration: [], productionFallback: false, error: String((err as Error).message ?? err) }
+  }
+}
+
+/** placeholder do job da v2: o runner real chega no #325 (contrato 201 já final) */
+let placeholderJobSeq = 0
+function enqueuePlaceholder(_repo: Repo): string {
+  placeholderJobSeq += 1
+  return `pending-${Date.now()}-${placeholderJobSeq}`
+}
+
+const reposDeps = {
+  load: loadRegistry,
+  save: saveRegistry,
+  token: () => getToken()?.token ?? null,
+  listOrgs: (token: string) => listOrgs(token),
+  currentUser,
+  listOrgRepos: (token: string, org: string) => listOrgRepos(token, org),
+  listUserRepos: (token: string) => listUserRepos(token),
+  enqueue: enqueuePlaceholder,
+  repoPath: (id: string) => join(MANAGED_REPOS_DIR, id),
+  purge: purgeRepo,
+  resolveRefs: resolveRepoRefs,
 }
 
 function readBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
@@ -110,9 +219,9 @@ function send(res: ServerResponse, status: number, body: unknown, headers?: Reco
   res.end(JSON.stringify(body))
 }
 
-/** rotas da v2 — cada issue filha (#323 repos, #325 jobs, #328 settings) acrescenta as suas aqui */
-function apiRoutes(): ApiRoute[] {
-  return [...authRoutes(authDeps)]
+/** rotas da v2 — cada issue filha (#325 jobs, #328 settings) acrescenta as suas aqui */
+function apiRoutes() {
+  return [...authRoutes(authDeps), ...reposRoutes(reposDeps)]
 }
 
 export function apiPlugin(): Plugin {

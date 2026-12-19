@@ -6,10 +6,18 @@ import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { rootDir } from './config'
 
+/** entradas de `data/` que a limpeza NUNCA apaga (dado de gestão, não regenerável) */
+export function isProtectedDataEntry(entry: string): boolean {
+  return entry === 'repos.json'
+}
+
 /**
  * Apaga o banco (data/*, exceto os clones) e os JSONs (public/data/*.json).
  * includeRepos=true também remove os clones gerenciados (data/repos) — a
  * próxima coleta precisa re-clonar (pesado), então fica fora do padrão.
+ * O registro de repos (data/repos.json, issue #323) é dado de GESTÃO — como
+ * team.local.json, não é regenerável: fica fora da limpeza em qualquer modo
+ * (o seed repõe os clones existentes, mas refs/excludePaths do usuário não).
  * Retorna os caminhos removidos (relativos à raiz) para log.
  */
 export function cleanLocalData(includeRepos = false): string[] {
@@ -25,6 +33,8 @@ export function cleanLocalData(includeRepos = false): string[] {
   if (existsSync(dataDir)) {
     for (const f of readdirSync(dataDir)) {
       if (f === 'repos' && !includeRepos)
+        continue
+      if (isProtectedDataEntry(f))
         continue
       rm(join(dataDir, f)) // gitview.db (+ -wal/-shm) e, opcionalmente, repos/
     }

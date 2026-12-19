@@ -6,8 +6,6 @@ import { Buffer } from 'node:buffer'
  * Plugin Vite (apenas dev): endpoints locais do wizard e das Configurações.
  *
  *  POST /__setup/refs                       { productionRef, integrationRefs } → .env
- *  GET  /__setup/orgs                       orgs do usuário autenticado
- *  GET  /__setup/repos?org=X                repos da org (ou pessoais com org=@user)
  *  GET  /__setup/apply?org=X&repos=a,b,c    SSE: clona os faltantes em data/repos
  *                                           (&dry=1 só simula; &remove=d,e apaga
  *                                           clones gerenciados) e grava o .env
@@ -27,7 +25,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { cleanLocalData } from './lib/clean'
 import { loadConfig, rootDir, saveConfig } from './lib/config'
-import { currentUser, getToken, listOrgMembers, listOrgRepos, listOrgs, listOrgTeams, listUserRepos } from './lib/github'
+import { getToken, listOrgMembers, listOrgTeams } from './lib/github'
 import { cloneBare, discoverRepos, MANAGED_REPOS_DIR, mapPool } from './lib/repos'
 
 const tsxCli = join(rootDir, 'node_modules', 'tsx', 'dist', 'cli.mjs')
@@ -270,43 +268,6 @@ export function setupPlugin(): Plugin {
         }
         catch (err) {
           json(res, 400, { error: String((err as Error).message ?? err) })
-        }
-      })
-
-      // orgs do usuário (+ entrada pseudo pra repos pessoais)
-      server.middlewares.use('/__setup/orgs', async (_req, res) => {
-        const token = requireToken(res)
-        if (!token)
-          return
-        try {
-          const [user, orgs] = await Promise.all([currentUser(token), listOrgs(token)])
-          json(res, 200, [{ login: user.login, personal: true }, ...orgs])
-        }
-        catch (err) {
-          json(res, 500, { error: String((err as Error).message ?? err) })
-        }
-      })
-
-      // repos de uma org (ou pessoais)
-      server.middlewares.use('/__setup/repos', async (req, res) => {
-        const token = requireToken(res)
-        if (!token)
-          return
-        const org = new URL(req.url ?? '', 'http://localhost').searchParams.get('org') ?? ''
-        if (!org) {
-          json(res, 400, { error: 'org ausente' })
-          return
-        }
-        try {
-          const full = org === '@user'
-            ? await listUserRepos(token)
-            : await listOrgRepos(token, org)
-          // enxuga o payload: a API devolve o objeto repo inteiro (~100 campos)
-          const repos = full.map(r => ({ name: r.name, archived: r.archived, pushed_at: r.pushed_at, private: r.private }))
-          json(res, 200, repos.sort((a, b) => (b.pushed_at ?? '').localeCompare(a.pushed_at ?? '')))
-        }
-        catch (err) {
-          json(res, 500, { error: String((err as Error).message ?? err) })
         }
       })
 

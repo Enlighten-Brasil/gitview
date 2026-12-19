@@ -46,11 +46,11 @@ export function saveRepoRefs(payload: { productionRef: string, integrationRefs: 
 }
 
 export function fetchOrgs(): Promise<OrgEntry[]> {
-  return getJson('/__setup/orgs')
+  return getJson('/api/github/orgs')
 }
 
 export function fetchRepos(org: string): Promise<RepoEntry[]> {
-  return getJson(`/__setup/repos?org=${encodeURIComponent(org)}`)
+  return getJson(`/api/github/repos?org=${encodeURIComponent(org)}`)
 }
 
 // ---------------------------------------------------------------------------
