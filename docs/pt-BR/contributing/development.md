@@ -17,7 +17,7 @@ O gitview é read-only sobre os repos analisados: os coletores leem `git log`, t
 git clone git@github.com:Enlighten-Brasil/gitview.git
 cd gitview
 pnpm install
-pnpm dev        # http://localhost:5173; sem dados, cai no assistente /setup
+pnpm dev        # http://localhost:5173; sem dados, cai em /setup (conectar o GitHub) → /repos
 ```
 
 O `.env` nasce do `.env.example` na primeira execução e o cadastro do time vive no `team.local.json`; ambos são gitignored. Para trabalhar sem a org real, aponte `GITVIEW_REPOS_ROOT` para clones seus: um token com acesso a uma org pública pequena basta.

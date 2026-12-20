@@ -25,11 +25,11 @@ O que o dashboard mostra é dado gerado: banco e JSONs se refazem a partir dos r
 | **salvar + recoletar** (`/teams`) | recoleta leve: re-aplica aliases, sem git scan | mexeu em identidade ou perfil |
 | **recoletar tudo** | coleta completa sem apagar o banco | números velhos ou incompletos |
 | **limpar e recoletar** | apaga banco + JSONs e roda a completa | config nova para todo o histórico |
-| **apagar dados** | apaga sem coletar e volta ao wizard | trocar de org ou repassar a máquina |
+| **apagar dados** | apaga sem coletar e volta ao setup (`/setup` → `/repos`) | trocar de org ou repassar a máquina |
 
 - O card **Manutenção dos dados locais** em **Config** → **Geral** tem as três últimas ações, com log do coletor ao vivo. Card e botão ↻ só existem no dev server.
 - Limpar antes de recoletar é o que refaz número calculado com config errada: `GITVIEW_EXCLUDE_PATHS` novo, alias removido, merge ainda gravado no banco.
-- O switch **apagar também os clones (data/repos)** vale só para **apagar dados**; a próxima coleta re-clona tudo. Depois dela o app volta ao `/setup`, igual à primeira execução.
+- O switch **apagar também os clones (data/repos)** vale só para **apagar dados**; a próxima coleta re-clona tudo. Depois dela o app volta ao `/setup`, igual à primeira execução (com a conta do GitHub ainda conectada, cai em `/repos`, vazio).
 
 ## Pela CLI
 

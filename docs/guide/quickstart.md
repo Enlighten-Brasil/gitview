@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: "From clone to first dashboard: pnpm install, pnpm dev and the setup wizard. Nothing to edit beforehand."
+description: "From clone to first dashboard: pnpm install, pnpm dev, connect GitHub and add a repository. Nothing to edit beforehand."
 ---
 
 # Quickstart
@@ -26,6 +26,6 @@ pnpm dev
 
 Nothing to copy or edit beforehand: `.env` is created automatically from `.env.example` on the first run. The machine keys live in [The `.env` file](../configuration/env.md).
 
-With no collected data, every dashboard route lands on the **`/setup` wizard**. Step 1 opens with the **Conectar com GitHub** button already working, because `.env.example` ships an example Client ID. Without a Client ID, pasting a PAT and the `gh` bridge remain available.
+With no collected data, every dashboard route lands on **`/setup`** — in the v2 the setup is just connecting GitHub. It opens with the **Conectar com GitHub** button already working, because `.env.example` ships an example Client ID; without a Client ID, pasting a PAT and the `gh` bridge remain available. Once connected, the app goes to **`/repos`**, where you add repositories one by one and follow each collection job.
 
-Continue with [The setup wizard](./setup-wizard.md).
+Continue with [Setup — connect GitHub](./setup-wizard.md).

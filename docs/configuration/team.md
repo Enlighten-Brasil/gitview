@@ -80,4 +80,4 @@ Dev server only. In the static build the page renders from `team.json` and is re
 ## Next steps
 
 - [The .env file](./env.md): machine config and the `GITVIEW_*` keys.
-- [The setup wizard](../guide/setup-wizard.md): step 4, identity unification.
+- [Setup — connect GitHub](../guide/setup-wizard.md): the setup path; identity unification lives in `/teams#sem-mapeamento`.

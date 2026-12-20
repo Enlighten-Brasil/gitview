@@ -17,7 +17,7 @@ gitview is read-only over the analyzed repos: the collectors read `git log`, tag
 git clone git@github.com:Enlighten-Brasil/gitview.git
 cd gitview
 pnpm install
-pnpm dev        # http://localhost:5173; with no data, lands on the /setup wizard
+pnpm dev        # http://localhost:5173; with no data, lands on /setup (connect GitHub) → /repos
 ```
 
 The `.env` is created from `.env.example` on the first run, and the team roster lives in `team.local.json`; both are gitignored. To work without the real org, point `GITVIEW_REPOS_ROOT` at your own clones: a token with access to a small public org is enough.

@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { SetupStatus } from '@/setup'
-/** Passo 1 do wizard: conectar o GitHub (device flow / PAT / gh). */
+/**
+ * Setup v2 (issue #327): conectar o GitHub — o único passo do onboarding.
+ * Autenticado, "continuar" leva a /repos (CRUD), onde adicionar o primeiro
+ * repositório dispara a coleta. O status já conectado é detectado pela sonda
+ * a cada 5s do GithubConnect.
+ */
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import GithubConnect from '@/components/setup/GithubConnect.vue'
@@ -8,7 +13,7 @@ import { getCachedStatus } from '@/router/guards'
 
 definePage({
   meta: {
-    setupStep: 1,
+    onboarding: true,
   },
 })
 
@@ -42,6 +47,6 @@ onMounted(() => refresh())
     :error="error"
     mode="wizard"
     @refresh="refresh"
-    @continue="router.push('/setup/repos')"
+    @continue="router.push('/repos')"
   />
 </template>

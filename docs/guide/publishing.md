@@ -17,7 +17,7 @@ The write endpoints — the local REST API (`/api/*`, including the job queue) a
 
 | Feature | `pnpm dev` | static build |
 |---|---|---|
-| `/setup` (wizard) | works | doesn't exist |
+| `/setup` (connect GitHub) | works | doesn't exist |
 | `/settings` | works | doesn't exist |
 | Re-collect button (↻) | works | doesn't render |
 | Editing in `/teams` | works | disabled |

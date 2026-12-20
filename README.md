@@ -23,7 +23,7 @@ pnpm install
 pnpm dev        # http://localhost:5173
 ```
 
-Nothing to copy or edit first: `.env` is created from `.env.example` on the first run. With no collected data, the app opens the `/setup` wizard in four steps: connect to GitHub (device flow, pasted PAT or `gh auth login`), choose the repositories, clone and collect, and optionally map the team identities.
+Nothing to copy or edit first: `.env` is created from `.env.example` on the first run. With no collected data, the app opens `/setup` to connect GitHub (device flow, pasted PAT or `gh auth login`) and then goes to `/repos`, where you add repositories one by one and follow each background collection job. No wizard, no bulk selection.
 
 ## What the dashboard shows
 

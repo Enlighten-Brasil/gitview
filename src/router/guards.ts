@@ -2,9 +2,9 @@ import type { Router } from 'vue-router'
 import type { SetupStatus } from '@/setup'
 import { loadStats, stats } from '@/data'
 import { fetchSetupStatus } from '@/setup'
-import { readWizardSelection } from '@/wizard'
+import { gateRedirect } from './gate'
 
-/** endpoints /__* só existem no dev server (middleware do Vite) */
+/** endpoints /__* e /api/* só existem no dev server (middleware do Vite) */
 export const serverMode = import.meta.env.DEV
 
 let bootPromise: Promise<void> | null = null
@@ -26,7 +26,7 @@ export function resetBoot(): void {
   statusPromise = null
 }
 
-/** status do setup com cache (o guard e as páginas do wizard compartilham) */
+/** status do setup com cache (o guard e as páginas de setup/settings compartilham) */
 export function getCachedStatus(force = false): Promise<SetupStatus | null> {
   if (!serverMode)
     return Promise.resolve(null)
@@ -44,6 +44,12 @@ const LEGACY_TABS: Record<string, string> = {
   repos: '/repos',
 }
 
+/**
+ * Gate de primeira execução da v2 (issue #327): o setup é SÓ autenticação
+ * GitHub. Sem dados: `/setup` e `/setup/github` conectam a conta; autenticado,
+ * o guard manda para `/repos` (CRUD vazio com CTA de adicionar — o primeiro
+ * repo dispara clone + coleta). A decisão pura mora em `./gate.ts`.
+ */
 export function setupGuards(router: Router): void {
   router.beforeEach(async (to) => {
     // 0) legado: ?tab=... na home vira rota dedicada preservando os outros params
@@ -63,40 +69,22 @@ export function setupGuards(router: Router): void {
     await ensureBoot()
     const hasData = stats.value != null
 
-    // 2) wizard concluído não reabre: /setup/* com dados vira /settings —
-    //    exceto o passo 4 (mapear time), que existe justamente pós-coleta
-    if (to.meta.onboarding && hasData && to.meta.setupStep !== 4)
-      return '/settings'
-
-    // 3) rota de dados sem dados → onboarding (no build estático o layout do
-    //    setup mostra o aviso de "rode local"; sem loop porque /setup não pede dados)
-    if (to.meta.requiresData && !hasData)
-      return '/setup'
-
-    // 4) tela de config em build estático: endpoints /__* não existem
-    if (to.meta.requiresServer && !serverMode)
-      return stats.value != null ? '/' : '/setup'
-
-    // 5) wizard: passos 2-3 precisam de auth (clonam/coletam); o passo 4 só lê
-    //    team.json e exige dados, não token — index decide o passo pela auth;
-    //    passo 3 precisa de seleção feita no passo 2 (sessionStorage)
-    if (to.meta.onboarding && serverMode) {
-      if (to.meta.setupStep === 2 || to.meta.setupStep === 3) {
-        const status = await getCachedStatus()
-        if (!status?.auth)
-          return '/setup/github'
-      }
-      if (to.name === '/setup') {
-        const status = await getCachedStatus()
-        return status?.auth ? '/setup/repos' : '/setup/github'
-      }
-      if (to.meta.setupStep === 3 && !readWizardSelection())
-        return '/setup/repos'
-      // passo 4 só faz sentido com dados coletados (vêm da coleta do passo 3)
-      if (to.meta.setupStep === 4 && !hasData)
-        return '/setup'
+    // o status (auth) só é consultado quando a decisão precisa dele
+    let authed = false
+    const mightNeedAuth = serverMode && ((to.meta.requiresData && !hasData) || (to.meta.onboarding && !hasData && to.name === '/setup'))
+    if (mightNeedAuth) {
+      const st = await getCachedStatus()
+      authed = !!st?.auth
     }
 
-    return true
+    return gateRedirect({
+      requiresData: !!to.meta.requiresData,
+      onboarding: !!to.meta.onboarding,
+      requiresServer: !!to.meta.requiresServer,
+      name: typeof to.name === 'string' ? to.name : undefined,
+      hasData,
+      authed,
+      serverMode,
+    }) ?? true
   })
 }

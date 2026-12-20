@@ -121,7 +121,7 @@ export default defineConfig<DefaultTheme.Config>({
             items: [
               { text: 'Introduction', link: 'introduction' },
               { text: 'Quickstart', link: 'quickstart' },
-              { text: 'The setup wizard', link: 'setup-wizard' },
+              { text: 'Setup — connect GitHub', link: 'setup-wizard' },
               { text: 'Connecting GitHub', link: 'connecting-github' },
               { text: 'Repositories', link: 'repositories' },
               { text: 'Dashboard tour', link: 'tour' },
@@ -219,7 +219,7 @@ export default defineConfig<DefaultTheme.Config>({
             items: [
               { text: 'Introdução', link: 'introduction' },
               { text: 'Quickstart', link: 'quickstart' },
-              { text: 'O wizard de configuração', link: 'setup-wizard' },
+              { text: 'Setup — conectar o GitHub', link: 'setup-wizard' },
               { text: 'Conectando o GitHub', link: 'connecting-github' },
               { text: 'Repositórios', link: 'repositories' },
               { text: 'Passeio pelo dashboard', link: 'tour' },

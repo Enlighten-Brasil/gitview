@@ -80,4 +80,4 @@ Só no dev server. No build estático a página vem do `team.json` e é somente 
 ## Próximos passos
 
 - [O arquivo .env](./env.md): config da máquina e as chaves `GITVIEW_*`.
-- [O wizard de configuração](../guide/setup-wizard.md): o passo 4 de unificação de identidades.
+- [Setup — conectar o GitHub](../guide/setup-wizard.md): o caminho de setup; a unificação de identidades vive em `/teams#sem-mapeamento`.

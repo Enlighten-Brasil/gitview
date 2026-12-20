@@ -3,30 +3,22 @@ import type { Plugin } from 'vite'
 import type { Config, DevProfile, TeamConfig } from './lib/config'
 import { Buffer } from 'node:buffer'
 /**
- * Plugin Vite (apenas dev): endpoints locais do wizard e das Configurações.
+ * Plugin Vite (apenas dev): endpoints locais restantes das Configurações e do time.
  *
- *  POST /__setup/refs                       { productionRef, integrationRefs } → .env
- *  GET  /__setup/apply?org=X&repos=a,b,c    SSE: clona os faltantes em data/repos
- *                                           (&dry=1 só simula; &remove=d,e apaga
- *                                           clones gerenciados) e grava o .env
- *  GET  /__clean[?repos=1]                  apaga banco + JSONs (com repos=1 apaga
- *                                           também os clones) — o "pnpm clean" da UI
- *  GET  /__team/github                      membros + times da org
- *  GET/POST /__team/config                  lê/grava devProfiles + teams
+ *  POST /__setup/refs    { productionRef, integrationRefs } → .env (card de refs globais)
+ *  GET  /__team/github   membros + times da org
+ *  GET/POST /__team/config  lê/grava devProfiles + teams
  *
- * Auth e status migraram para a API REST local (/api/* — scripts/api-plugin.ts,
- * issue #322); os demais endpoints migram nas issues filhas da v2.
+ * A v2 (#322-#327) migrou auth/status/repos/jobs/limpeza para a API REST local
+ * (/api/* — scripts/api-plugin.ts) e aposentou o wizard de 4 passos: o setup é
+ * só conectar o GitHub (o clone roda na fase clone do job do repo).
  * Só existe no dev server; localhost apenas.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
-import { cleanLocalData } from './lib/clean'
 import { loadConfig, rootDir, saveConfig } from './lib/config'
 import { getToken, listOrgMembers, listOrgTeams } from './lib/github'
-import { cloneBare, discoverRepos, MANAGED_REPOS_DIR, mapPool } from './lib/repos'
 
 const tsxCli = join(rootDir, 'node_modules', 'tsx', 'dist', 'cli.mjs')
 
@@ -226,8 +218,6 @@ function sanitizeRefOpt(v: unknown, field: string): string | undefined {
   return sanitizeRef(v, field)
 }
 
-let applying = false
-
 export function setupPlugin(): Plugin {
   return {
     name: 'gitview-setup',
@@ -269,86 +259,6 @@ export function setupPlugin(): Plugin {
         catch (err) {
           json(res, 400, { error: String((err as Error).message ?? err) })
         }
-      })
-
-      // apply: clona os repos escolhidos (SSE) e aponta reposRoot pra data/repos
-      server.middlewares.use('/__setup/apply', (req, res) => {
-        res.writeHead(200, {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          'Connection': 'keep-alive',
-        })
-        const send = (event: string, data: unknown) => {
-          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-        }
-
-        if (applying) {
-          send('busy', {})
-          res.end()
-          return
-        }
-
-        const params = new URL(req.url ?? '', 'http://localhost').searchParams
-        const org = params.get('org') ?? ''
-        const repos = (params.get('repos') ?? '').split(',').map(s => s.trim()).filter(Boolean)
-        const dry = params.get('dry') === '1'
-        // remoção explícita de clones gerenciados (fluxo "gerenciar repositórios" —
-        // o cliente só manda os nomes que o usuário desmarcou de propósito)
-        const remove = (params.get('remove') ?? '').split(',').map(s => s.trim()).filter(n => /^[\w.-]+$/.test(n))
-        if (!org || !repos.length) {
-          send('error', { message: 'org/repos ausentes' })
-          res.end()
-          return
-        }
-        applying = true
-
-        ;(async () => {
-          const token = getToken()?.token
-          mkdirSync(MANAGED_REPOS_DIR, { recursive: true })
-          for (const name of remove) {
-            const dir = join(MANAGED_REPOS_DIR, name)
-            if (!existsSync(dir))
-              continue
-            await rm(dir, { recursive: true, force: true })
-            send('log', { line: `− ${name}: clone removido do disco` })
-          }
-          const existing = new Set(discoverRepos(MANAGED_REPOS_DIR).map(r => r.name))
-          const missing = repos.filter(name => !existing.has(name))
-          send('log', { line: `${repos.length} selecionados: ${missing.length} a clonar, ${repos.length - missing.length} já existem` })
-          if (dry) {
-            for (const name of missing) send('log', { line: `[dry-run] clonaria ${org}/${name}` })
-            send('done', { dry: true, cloned: 0, skipped: repos.length - missing.length })
-            return
-          }
-          if (missing.length && !token) {
-            send('error', { message: 'sem token do GitHub — conecte sua conta no passo 1 antes de clonar' })
-            return
-          }
-          let failures = 0
-          await mapPool(missing, 4, async (name) => {
-            const t0 = Date.now()
-            const err = await cloneBare(`${org}/${name}`, join(MANAGED_REPOS_DIR, name), token)
-            if (err) {
-              failures++
-              send('log', { line: `✗ ${name}: ${err.split('\n')[0]}` })
-            }
-            else {
-              send('log', { line: `✓ ${name} clonado (${((Date.now() - t0) / 1000).toFixed(0)}s)` })
-            }
-          })
-          saveConfig({ reposRoot: 'data/repos' })
-          send('log', { line: '.env gravado (GITVIEW_REPOS_ROOT = data/repos)' })
-          if (failures) {
-            send('error', { message: `${failures} repo(s) falharam ao clonar` })
-            return
-          }
-          send('done', { cloned: missing.length, skipped: repos.length - missing.length })
-        })()
-          .catch(err => send('error', { message: String((err as Error).message ?? err) }))
-          .finally(() => {
-            applying = false
-            res.end()
-          })
       })
 
       // ---------------------------------------------------------------------
@@ -426,27 +336,6 @@ export function setupPlugin(): Plugin {
         catch (err) {
           // team.local.json corrompida: responde erro em vez de hanguear a requisição
           json(res, 500, { error: String((err as Error).message ?? err) })
-        }
-      })
-
-      // limpeza local: apaga banco + JSONs (e clones com ?repos=1) sem recoletar.
-      // Mesma lib do `pnpm clean`. O gate de primeira execução leva de volta ao wizard.
-      server.middlewares.use('/__clean', async (req, res) => {
-        if (applying) {
-          json(res, 409, { error: 'setup em andamento — aguarde terminar' })
-          return
-        }
-        const repos = new URL(req.url ?? '', 'http://localhost').searchParams.get('repos') === '1'
-        applying = true
-        try {
-          const removed = cleanLocalData(repos)
-          json(res, 200, { removed })
-        }
-        catch (err) {
-          json(res, 500, { error: String((err as Error).message ?? err) })
-        }
-        finally {
-          applying = false
         }
       })
     },
