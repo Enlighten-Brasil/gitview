@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import type { Config, DevProfile, TeamConfig } from './lib/config'
+import type { DevProfile, TeamConfig } from './lib/config'
 import { Buffer } from 'node:buffer'
 /**
  * Plugin Vite (apenas dev): endpoints locais restantes das Configurações e do time.
@@ -186,81 +186,11 @@ function sanitizeTeams(input: unknown): TeamConfig[] {
   })
 }
 
-// ---------------------------------------------------------------------------
-// refs: sanitização do POST /__setup/refs (o hint resolvido vive em api-plugin.ts)
-// ---------------------------------------------------------------------------
-/** nome de ref aceitável no .env (sem aspa/quebra — quoteEnvValue já recusa); '' = limpar */
-function sanitizeRef(v: unknown, field: string): string {
-  if (typeof v !== 'string')
-    throw new Error(`${field} deve ser string`)
-  const s = v.trim()
-  if (!s)
-    return ''
-  if (s.length > 200 || !/^\w[\w./-]*$/.test(s))
-    throw new Error(`ref inválida em ${field}: "${s}" — use nomes de branch (ex.: main, release/1.2)`)
-  return s
-}
-
-/** lista de refs: array JSON ou CSV; ausente/nulo preserva o valor atual (undefined) */
-function sanitizeRefList(v: unknown, field: string): string[] | undefined {
-  if (v === undefined || v === null)
-    return undefined
-  const raw = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : null
-  if (!raw)
-    throw new Error(`${field} deve ser uma lista (ou CSV)`)
-  return [...new Set(raw.map((x, i) => sanitizeRef(x, `${field}[${i}]`)).filter(Boolean))]
-}
-
-/** produção: string (vazio = auto) ou undefined (campo ausente = não mexe) */
-function sanitizeRefOpt(v: unknown, field: string): string | undefined {
-  if (v === undefined || v === null)
-    return undefined
-  return sanitizeRef(v, field)
-}
-
 export function setupPlugin(): Plugin {
   return {
     name: 'gitview-setup',
     apply: 'serve',
     configureServer(server) {
-      // refs de produção/integração do card "Refs dos repositórios" (/settings):
-      // grava GITVIEW_PRODUCTION_REF / GITVIEW_INTEGRATION_REFS no .env via
-      // saveConfig (linha a linha, preserva comentários). Sem validação contra
-      // os repos: ref inexistente cai no fallback por repo com warn na coleta
-      // (comportamento do seam scripts/lib/refs.ts). A leitura do resolvido é
-      // o GET /api/status?refs=1 (api-plugin.ts).
-      server.middlewares.use('/__setup/refs', async (req, res) => {
-        if (req.method !== 'POST') {
-          json(res, 405, { error: 'use GET /api/status?refs=1 para ler as refs' })
-          return
-        }
-        const body = await readBody(req)
-        if (!body) {
-          json(res, 400, { error: 'corpo JSON inválido' })
-          return
-        }
-        try {
-          const productionRef = sanitizeRefOpt(body.productionRef, 'productionRef')
-          const integrationRefs = sanitizeRefList(body.integrationRefs, 'integrationRefs')
-          const patch: Partial<Config> = {}
-          if (productionRef !== undefined)
-            patch.productionRef = productionRef
-          if (integrationRefs !== undefined)
-            patch.integrationRefs = integrationRefs
-          saveConfig(patch)
-          // devolve a config efetiva pós-save ('' vira null/default — o cliente ressincroniza os inputs)
-          const saved = loadConfig()
-          json(res, 200, {
-            ok: true,
-            productionRef: saved.productionRef ?? null,
-            integrationRefs: saved.integrationRefs ?? [],
-          })
-        }
-        catch (err) {
-          json(res, 400, { error: String((err as Error).message ?? err) })
-        }
-      })
-
       // ---------------------------------------------------------------------
       // time: perfis de devs e times (team.local.json → team.json)
       // ---------------------------------------------------------------------

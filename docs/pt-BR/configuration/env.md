@@ -5,7 +5,25 @@ description: "As chaves GITVIEW_* do .env: defaults, precedência entre shell e 
 
 # O arquivo `.env`
 
-O `.env` guarda a config da máquina: credenciais do GitHub, onde estão os clones, o que ignorar e que fuso os gráficos usam. É gitignored, tem o único segredo do projeto (`GITVIEW_GITHUB_TOKEN`) e é criado do `.env.example` na primeira execução de `pnpm dev`, `pnpm start` ou de qualquer coletor.
+O `.env` guarda ambiente e segredos: credenciais do GitHub e onde estão os clones. Os settings globais (timezone, janela do grafo, dias de branch pousada, globs de exclusão, bots, org/client id do GitHub) migraram para `data/settings.json`, editados em **Config → Geral** (`/settings`). O `.env` é gitignored, tem o único segredo do projeto (`GITVIEW_GITHUB_TOKEN`) e é criado do `.env.example` na primeira execução de `pnpm dev`, `pnpm start` ou de qualquer coletor.
+
+## Settings (`data/settings.json`)
+
+| campo | o que faz | default |
+|---|---|---|
+| `timezone` | fuso de todos os buckets de tempo (IANA) | `America/Sao_Paulo` |
+| `graphWindow` | commits por repo no `graph-<repo>.json` | `1000` |
+| `branchStaleDays` | dias sem atividade para a branch virar `pousada` | `30` |
+| `excludePaths` | globs somados às exclusões de linha | vazio → só a lista fixa |
+| `botBranches` | nomes exatos de branch de bot | vazio |
+| `bots` / `githubBots` | nomes extras de bot no git / logins de bot no GitHub | vazio |
+| `githubOrg` | org default do picker de repos e da importação de times | vazio |
+| `githubClientId` | client id público do OAuth/GitHub App (habilita o device flow) | vazio |
+
+- `data/settings.json` é gitignored e NÃO é regenerável: nenhuma limpeza o toca. É editado via `GET/PATCH /api/settings` (form de `/settings`).
+- Precedência por campo: **shell (`GITVIEW_*`) > `data/settings.json` > `.env` (legado) > default**.
+- Refs por repo (`production`, `integration`) e `excludePaths` vivem em `data/repos.json`, editados no CRUD de `/repos` (`PATCH /api/repos/:id`). O `GITVIEW_PRODUCTION_REF`/`GITVIEW_INTEGRATION_REFS` globais ficam como fallback para repos sem os seus.
+- **Chaves legadas** — `GITVIEW_DEFAULT_REPOS`, `GITVIEW_PRODUCTION_REF`, `GITVIEW_INTEGRATION_REFS` e as cópias antigas dos campos de settings no `.env` ainda são lidas como fallback (aviso único nomeia as chaves). Migre para `/settings` / `/repos`; o `.env` fica só com `GITVIEW_GITHUB_TOKEN` e `GITVIEW_REPOS_ROOT`.
 
 ## GitHub
 

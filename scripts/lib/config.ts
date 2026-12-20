@@ -17,6 +17,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import { DEFAULT_INTEGRATION_REFS } from './refs'
+import { legacyEnvPresent, readSettings, settingsKeysInEnv } from './settings'
 
 export interface DevProfile {
   /** cargo/função (ex.: "Gerente de desenvolvimento") */
@@ -80,6 +81,8 @@ export const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '.
 
 const envPath = join(rootDir, '.env')
 const envExamplePath = join(rootDir, '.env.example')
+/** settings globais da v2 (issue #328) — gitignored, dado de gestão */
+export const settingsFilePath = join(rootDir, 'data', 'settings.json')
 /** arquivo de config do time (gitignored) */
 export const teamConfigPath = join(rootDir, 'team.local.json')
 
@@ -340,57 +343,119 @@ function readTeamFile(): Partial<Config> {
   }
 }
 
-/** carrega a config efetiva: .env (+ shell) + team.local.json */
+let warnedLegacyEnv = false
+/** avisa (1x por processo) que o .env ainda tem chaves que viraram legado na v2 */
+function warnLegacyEnvKeys(file: Record<string, string | undefined>): void {
+  if (warnedLegacyEnv)
+    return
+  warnedLegacyEnv = true
+  const legacy = legacyEnvPresent(file)
+  if (legacy.length)
+    console.warn(`! chaves legadas no .env (migraram para /settings na v2): ${legacy.join(', ')} — a UI de Configurações grava em data/settings.json`)
+  const dup = settingsKeysInEnv(file).filter(k => k !== 'GITVIEW_GITHUB_CLIENT_ID' && k !== 'GITVIEW_GITHUB_ORG')
+  if (dup.length)
+    console.warn(`! ${dup.join(', ')} estão no .env como fallback — settings.json tem precedência quando a chave existe lá`)
+}
+
+/**
+ * Carrega a config efetiva: shell (GITVIEW_*) > data/settings.json >
+ * .env (legado) > defaults, mais team.local.json (perfis/times/bots).
+ * O `.env` fica só com segredo/ambiente: token, reposRoot e (legado) client
+ * id/org enquanto o usuário não migrar para settings.json.
+ */
 export function loadConfig(): Config {
   ensureEnvFile()
   const file = readParsedEnv(envPath)
   warnNewEnvKeys(file)
+  warnLegacyEnvKeys(file)
   const config: Config = {}
 
-  const clientId = envValue('GITVIEW_GITHUB_CLIENT_ID', file)
-  if (clientId)
-    config.githubClientId = clientId
+  // --- settings globais (v2, #328): data/settings.json -----------------
+  let settings: ReturnType<typeof readSettings> = { version: 1 }
+  if (existsSync(settingsFilePath)) {
+    try {
+      settings = readSettings(settingsFilePath)
+    }
+    catch (err) {
+      console.warn(`! data/settings.json ilegível: ${(err as Error).message} — usando o .env/defaults`)
+    }
+  }
+  const settingsRecord = settings as unknown as Record<string, unknown>
+  const configRecord = config as unknown as Record<string, unknown>
+  const fromSettings = (key: keyof Config): void => {
+    const value = settingsRecord[key]
+    if (value !== undefined)
+      configRecord[key] = value
+  }
+  for (const k of ['timezone', 'graphWindow', 'branchStaleDays', 'botBranches', 'githubOrg', 'githubClientId', 'excludePaths', 'bots', 'githubBots'] as const)
+    fromSettings(k)
+
+  // --- shell > settings > .env (legado) > default ----------------------
+  // merge por campo: só preenche o que o settings ainda não definiu
+  const shellOrEnv = (key: string): string | undefined => process.env[key]?.trim() || file[key]?.trim() || undefined
+  const pick = (field: keyof Config, envKey: string): void => {
+    const envRaw = shellOrEnv(envKey)
+    // shell sempre vence; .env só preenche se o settings não definiu o campo
+    if (process.env[envKey]?.trim()) {
+      configRecord[field] = process.env[envKey]!.trim()
+      return
+    }
+    if (configRecord[field] !== undefined)
+      return
+    if (envRaw !== undefined)
+      configRecord[field] = envRaw
+  }
+
+  pick('githubClientId', 'GITVIEW_GITHUB_CLIENT_ID')
   const token = envValue('GITVIEW_GITHUB_TOKEN', file)
   if (token)
     config.githubToken = token
-  const org = envValue('GITVIEW_GITHUB_ORG', file)
-  if (org)
-    config.githubOrg = org
+  pick('githubOrg', 'GITVIEW_GITHUB_ORG')
   const root = envValue('GITVIEW_REPOS_ROOT', file)
   if (root)
     config.reposRoot = root
+  // legado: DEFAULT_REPOS/PRODUCTION_REF/INTEGRATION_REFS ainda são lidos do
+  // .env (refs por repo vivem em data/repos.json; o global é só fallback)
   const defaults = envValue('GITVIEW_DEFAULT_REPOS', file)
   if (defaults)
     config.defaultRepos = parseCsv(defaults)
-  const excludePaths = envValue('GITVIEW_EXCLUDE_PATHS', file)
-  config.excludePaths = [...DEFAULT_EXCLUDE_PATHS, ...(excludePaths ? parseCsv(excludePaths) : [])]
-  const timezone = envValue('GITVIEW_TIMEZONE', file)
-  if (timezone)
-    config.timezone = timezone
   const productionRef = envValue('GITVIEW_PRODUCTION_REF', file)
   if (productionRef)
     config.productionRef = productionRef
   const integrationRefs = envValue('GITVIEW_INTEGRATION_REFS', file)
   config.integrationRefs = integrationRefs ? parseCsv(integrationRefs) : [...DEFAULT_INTEGRATION_REFS]
-  const branchStaleDays = envValue('GITVIEW_BRANCH_STALE_DAYS', file)
-  if (branchStaleDays) {
-    // defensivo: saveConfig grava String(valor), mas o .env pode ser editado à mão
-    const n = Number(branchStaleDays)
+
+  // excludePaths é ADITIVO à lista default (settings ou .env legado)
+  const extraExcludes = (config.excludePaths as string[] | undefined) ?? (shellOrEnv('GITVIEW_EXCLUDE_PATHS') ? parseCsv(shellOrEnv('GITVIEW_EXCLUDE_PATHS')!) : [])
+  config.excludePaths = [...DEFAULT_EXCLUDE_PATHS, ...extraExcludes]
+
+  // timezone / graphWindow / branchStaleDays: conversão com validação
+  const timezone = (config.timezone as string | undefined) ?? shellOrEnv('GITVIEW_TIMEZONE')
+  if (timezone)
+    config.timezone = timezone
+  const branchStaleRaw = config.branchStaleDays ?? shellOrEnv('GITVIEW_BRANCH_STALE_DAYS')
+  if (branchStaleRaw !== undefined) {
+    const n = Number(branchStaleRaw)
     if (Number.isInteger(n) && n >= 0)
       config.branchStaleDays = n
+    else
+      delete config.branchStaleDays
   }
-  const botBranches = envValue('GITVIEW_BOT_BRANCHES', file)
+  const botBranches = (config.botBranches as string[] | undefined) ?? (shellOrEnv('GITVIEW_BOT_BRANCHES') ? parseCsv(shellOrEnv('GITVIEW_BOT_BRANCHES')!) : undefined)
   if (botBranches)
-    config.botBranches = parseCsv(botBranches)
-  const graphWindow = envValue('GITVIEW_GRAPH_WINDOW', file)
-  if (graphWindow) {
+    config.botBranches = botBranches
+  const graphWindow = config.graphWindow ?? shellOrEnv('GITVIEW_GRAPH_WINDOW')
+  if (graphWindow !== undefined) {
     // inteiro > 0; inválido cai no default COM aviso (janela errada muda o
     // desenho do grafo inteiro — silêncio aqui esconderia o estrago)
     const n = Number(graphWindow)
-    if (Number.isInteger(n) && n > 0)
+    if (Number.isInteger(n) && n > 0) {
       config.graphWindow = n
-    else
-      console.warn(`! GITVIEW_GRAPH_WINDOW inválido ("${graphWindow}") — esperado inteiro > 0; usando default ${DEFAULT_GRAPH_WINDOW}`)
+    }
+    else {
+      delete config.graphWindow
+      console.warn(`! graphWindow inválido ("${String(graphWindow)}") — esperado inteiro > 0; usando default ${DEFAULT_GRAPH_WINDOW}`)
+    }
   }
 
   return { ...config, ...readTeamFile() }
@@ -429,16 +494,44 @@ export function upsertEnvFile(entries: Record<string, string>): void {
   writeFileSync(envPath, `${lines.join('\n')}`)
 }
 
+/** campos de settings globais (v2) — vão para data/settings.json, nunca para o .env */
+const SETTINGS_FIELDS = new Set<keyof Config>([
+  'timezone',
+  'graphWindow',
+  'branchStaleDays',
+  'excludePaths',
+  'botBranches',
+  'githubOrg',
+  'githubClientId',
+])
+
 /**
  * Persiste um patch de config roteando cada campo para o lugar certo:
- * máquina/segredos → `.env`; time (perfis/times/bots) → `team.local.json`.
+ * settings globais → `data/settings.json` (#328); segredos/ambiente
+ * (token, reposRoot) → `.env`; time (perfis/times/bots) → `team.local.json`.
+ * Listas de settings excluem a lista default (o loadConfig soma de volta).
  */
 export function saveConfig(patch: Partial<Config>): void {
   const envEntries: Record<string, string> = {}
   const teamPatch: Partial<Config> = {}
+  const settingsPatch: Record<string, unknown> = {}
   for (const [field, value] of Object.entries(patch) as [keyof Config, unknown][]) {
     if (value === undefined)
       continue
+    if (SETTINGS_FIELDS.has(field)) {
+      if (field === 'excludePaths') {
+        // excludePaths é aditivo: grava só o que o usuário acrescentou além do default
+        const extra = (value as string[]).filter(p => !DEFAULT_EXCLUDE_PATHS.includes(p))
+        if (extra.length)
+          settingsPatch.excludePaths = extra
+        else
+          settingsPatch.excludePaths = null
+      }
+      else {
+        settingsPatch[field] = value
+      }
+      continue
+    }
     const envKey = Object.keys(ENV_KEYS).find(k => ENV_KEYS[k] === field)
     if (envKey) {
       envEntries[envKey] = Array.isArray(value)
@@ -448,6 +541,17 @@ export function saveConfig(patch: Partial<Config>): void {
     else if (TEAM_FIELDS.has(field)) {
       teamPatch[field] = value as never
     }
+  }
+  if (Object.keys(settingsPatch).length) {
+    const current = existsSync(settingsFilePath) ? readSettings(settingsFilePath) : { version: 1 as const }
+    const next: Record<string, unknown> = { ...current }
+    for (const [k, v] of Object.entries(settingsPatch)) {
+      if (v === null)
+        delete next[k]
+      else next[k] = v
+    }
+    next.version = 1
+    writeFileSync(settingsFilePath, `${JSON.stringify(next, null, 2)}\n`)
   }
   if (Object.keys(envEntries).length)
     upsertEnvFile(envEntries)

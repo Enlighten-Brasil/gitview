@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EChartsOption } from 'echarts'
 import type { MergedPr } from '@/types'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { axisLabel, ct, donutBase, splitLine, tooltipBase } from '@/chartTheme'
@@ -15,6 +15,7 @@ import { commitsByAuthorPeriod, filters, groupBySum, inPeriodMonth, isBot, isCus
 import { fmtCompact, fmtDate, fmtDuration, median } from '@/format'
 import { ghIsBot, github } from '@/github'
 import { daysSinceLastRelease, lastTagLabel, loadReleases, releases, repoRelease } from '@/releases'
+import { getRepo } from '@/repos-api'
 import { DEV_SHARE_AMBER, DEV_SHARE_RED, UNRELEASED_AMBER, UNRELEASED_RED } from '@/thresholds'
 import { isMergedPr } from '@/types'
 
@@ -32,6 +33,19 @@ const { t } = useI18n({ useScope: 'global' })
 const repo = computed(() => String(route.params.name ?? ''))
 
 onMounted(loadReleases)
+
+// refs efetivas do repo (#328) — hint read-only do que a coleta usa; a edição
+// vive no CRUD /repos (PATCH /api/repos/:id). Ausente no build estático.
+const resolvedRefs = ref<{ production: string | null, integration: string[], productionFallback: boolean, error?: string } | null>(null)
+onMounted(async () => {
+  try {
+    const res = await getRepo(repo.value)
+    resolvedRefs.value = res.resolvedRefs
+  }
+  catch {
+    // sem API (build estático) ou repo fora do registro: sem hint
+  }
+})
 
 const repoStats = computed(() =>
   stats.value?.perRepo.find(r => r.repo === repo.value) ?? null,
@@ -264,6 +278,22 @@ const shownTags = computed(() => tags.value.slice(0, 30))
           {{ ` ${t('branches.repos.showing', { shown: shownTags.length, total: tags.length })} ` }}
         </p>
       </TablePanel>
+
+      <!-- refs efetivas do repo (#328): hint read-only; edição no CRUD /repos -->
+      <div v-if="resolvedRefs" class="flex flex-wrap items-center gap-2 text-xs text-dimmed">
+        <span>refs usadas na coleta:</span>
+        <UBadge color="neutral" variant="soft" size="sm">
+          prod {{ resolvedRefs.production ?? '—' }}
+        </UBadge>
+        <span v-if="resolvedRefs.productionFallback" class="text-warning" title="a ref explícita não existe neste repo — cai na detecção automática">
+          <UIcon name="i-lucide-triangle-alert" class="size-3.5" />
+        </span>
+        <UBadge v-for="i in resolvedRefs.integration" :key="i" color="neutral" variant="soft" size="sm">
+          int {{ i }}
+        </UBadge>
+        <span v-if="!resolvedRefs.integration.length">int —</span>
+        <span v-if="resolvedRefs.error" class="text-error">{{ resolvedRefs.error }}</span>
+      </div>
 
       <!-- grafo de commits (issue #127) — janela fixa intencional: NÃO segue
            período/bots (remover commits quebraria as cadeias de merge); o

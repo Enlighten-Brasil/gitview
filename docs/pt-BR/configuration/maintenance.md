@@ -5,7 +5,7 @@ description: O que é regenerável, o que sobrevive à limpeza e quando recoleta
 
 # Manutenção dos dados
 
-O que o dashboard mostra é dado gerado: banco e JSONs se refazem a partir dos repositórios. `.env` e `team.local.json` não se refazem, e nenhuma limpeza os toca.
+O que o dashboard mostra é dado gerado: banco e JSONs se refazem a partir dos repositórios. `.env`, `data/settings.json`, `data/repos.json` e `team.local.json` não se refazem, e nenhuma limpeza os toca.
 
 ## O que é regenerável
 
@@ -14,7 +14,9 @@ O que o dashboard mostra é dado gerado: banco e JSONs se refazem a partir dos r
 | `data/gitview.db` (+ `-wal`/`-shm`) | sim | banco recriado pelos coletores |
 | `public/data/*.json` | sim | os 8 JSONs fixos + os `graph-*.json` por repo que o frontend lê |
 | `data/repos/` | sim, mas lento | clones bare; re-clonar é a parte cara |
-| `.env` | **não** | config da máquina e o token |
+| `.env` | **não** | ambiente e o token |
+| `data/settings.json` | **não** | settings globais (editados em `/settings`) |
+| `data/repos.json` | **não** | registro de repos — refs, excludePaths por repo |
 | `team.local.json` | **não** | cadastro do time |
 
 ## As ações

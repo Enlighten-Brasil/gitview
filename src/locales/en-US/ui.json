@@ -212,5 +212,12 @@
   "ui.repos.analysis": "analysis",
   "ui.repos.analysis.hint": "cross-repo panels — the Repos menu rework comes next",
   "ui.repos.source.managed": "managed",
-  "ui.repos.source.external": "external"
+  "ui.repos.source.external": "external",
+  "ui.settings.title": "Global settings",
+  "ui.settings.legacyTitle": "legacy keys in .env",
+  "ui.settings.legacyDescription": "These keys are still in .env but moved to data/settings.json (.env keeps only secrets/environment):",
+  "ui.settings.defaultsNote": "empty = collector default (timezone America/Sao_Paulo, graphWindow 1000, branchStaleDays 30). Per-repo refs and excludePaths live in Repositories.",
+  "ui.settings.save": "save settings",
+  "ui.settings.maintenanceTitle": "Local data maintenance",
+  "ui.settings.accountTitle": "GitHub account"
 }

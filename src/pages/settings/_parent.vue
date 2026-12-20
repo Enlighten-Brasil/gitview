@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
- * Tela de Configurações (com dados já coletados) — substitui o wizard.
- * Sub-navegação própria (Geral / Repositórios / Conta); o guard tira o
- * usuário daqui no build estático (endpoints /__* não existem).
+ * Tela de Configurações (com dados já coletados) — sub-navegação própria
+ * (Geral / Conta GitHub); o guard tira o usuário daqui no build estático
+ * (endpoints /api/* não existem). Layout pelos primitivos do kit (#326).
  */
+import PageHeader from '@/components/ui/PageHeader.vue'
+import PageShell from '@/components/ui/PageShell.vue'
+
 definePage({
   meta: {
     requiresData: true,
@@ -22,15 +25,8 @@ const active = 'text-primary border-primary font-semibold'
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-8">
-    <div>
-      <h1 class="text-2xl font-bold">
-        Configurações
-      </h1>
-      <p class="text-sm text-dimmed">
-        repositórios, coleta e conta do GitHub desta máquina
-      </p>
-    </div>
+  <PageShell>
+    <PageHeader title="Configurações" description="settings globais, manutenção dos dados locais e conta do GitHub desta máquina" />
 
     <nav class="border-b border-default flex gap-1" aria-label="configurações">
       <RouterLink
@@ -45,5 +41,5 @@ const active = 'text-primary border-primary font-semibold'
     </nav>
 
     <RouterView />
-  </div>
+  </PageShell>
 </template>
