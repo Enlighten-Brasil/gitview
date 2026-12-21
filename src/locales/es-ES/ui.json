@@ -212,5 +212,12 @@
   "ui.repos.analysis": "análisis",
   "ui.repos.analysis.hint": "paneles cross-repo — la reforma del menú Repos viene después",
   "ui.repos.source.managed": "gestionado",
-  "ui.repos.source.external": "externo"
+  "ui.repos.source.external": "externo",
+  "ui.settings.title": "Settings globales",
+  "ui.settings.legacyTitle": "hay claves heredadas en .env",
+  "ui.settings.legacyDescription": "Estas claves siguen en .env pero migraron a data/settings.json (.env solo guarda secreto/ambiente):",
+  "ui.settings.defaultsNote": "vacío = default del recolector (timezone America/Sao_Paulo, graphWindow 1000, branchStaleDays 30). Refs y excludePaths por repo viven en Repositorios.",
+  "ui.settings.save": "guardar settings",
+  "ui.settings.maintenanceTitle": "Mantenimiento de los datos locales",
+  "ui.settings.accountTitle": "Cuenta GitHub"
 }

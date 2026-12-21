@@ -54,10 +54,41 @@ function isBot(name: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// refs e exclusões efetivas (#328): refs e excludePaths por repo vivem no
+// registro (data/repos.json, editados no CRUD /repos); o global é fallback
+// ---------------------------------------------------------------------------
+let registry: ReturnType<typeof readRegistry> = { version: 1, repos: [] }
+try {
+  registry = existsSync(repoRegistryPath) ? readRegistry(repoRegistryPath) : registry
+}
+catch (err) {
+  console.warn(`! data/repos.json ilegível: ${(err as Error).message} — refs/exclusões por repo ignoradas`)
+}
+function repoEntry(repoName: string) {
+  return registry.repos.find(r => r.id === repoName)
+}
+/** refs efetivas do repo: as dele quando definidas, senão o global do config */
+function repoRefsConfig(repoName: string): { production?: string, integration?: string[] } {
+  const entry = repoEntry(repoName)
+  return {
+    production: entry?.refs.production ?? config.productionRef,
+    integration: entry?.refs.integration?.length ? entry.refs.integration : config.integrationRefs,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // exclusão de arquivos gerados nas métricas de linhas (filtrada no numstat)
 // ---------------------------------------------------------------------------
 const EXCLUDE_PATTERNS = config.excludePaths ?? []
 const isExcludedPath = (path: string): boolean => EXCLUDE_PATTERNS.some(p => matchesGlob(path, p))
+/** exclusão por repo: padrões globais + os do registro (PATCH /api/repos/:id) */
+function isExcludedPathFor(repoName: string): (path: string) => boolean {
+  const extra = (repoEntry(repoName)?.excludePaths ?? []).filter(p => !EXCLUDE_PATTERNS.includes(p))
+  if (!extra.length)
+    return isExcludedPath
+  const patterns = [...EXCLUDE_PATTERNS, ...extra]
+  return (path: string) => patterns.some(p => matchesGlob(path, p))
+}
 
 // ---------------------------------------------------------------------------
 // banco
@@ -149,7 +180,7 @@ async function fetchRepoPhase(repo: { name: string, path: string }): Promise<voi
 async function scanRepo(repo: { name: string, path: string }, opts: { full: boolean, now?: number } = { full: FULL }): Promise<{ read: number, inserted: number }> {
   const t0 = Date.now()
   console.log(`→ ${repo.name}: lendo histórico (git log --numstat)...`)
-  const commits: RawCommit[] = await gitLogRepo(repo.path, sinceArgsFor(db, repo.name, { full: opts.full, now: opts.now }), isExcludedPath)
+  const commits: RawCommit[] = await gitLogRepo(repo.path, sinceArgsFor(db, repo.name, { full: opts.full, now: opts.now }), isExcludedPathFor(repo.name))
   const rows = commits.map(c => ({
     repo: repo.name,
     hash: c.hash,
@@ -169,7 +200,8 @@ async function scanRepo(repo: { name: string, path: string }, opts: { full: bool
 async function classifyRepo(repo: { name: string, path: string }): Promise<{ prod: number, integration: number, branch: number, updated: number }> {
   const t0 = Date.now()
   console.log(`→ ${repo.name}: classificando escopo de ref...`)
-  const sets = await collectScopeSets(repo.path, config.productionRef, config.integrationRefs)
+  const refsCfg = repoRefsConfig(repo.name)
+  const sets = await collectScopeSets(repo.path, refsCfg.production, refsCfg.integration)
   const counts = applyScopeToRepo(db, repo.name, sets)
   console.log(`✓ ${repo.name}: escopo prod ${counts.prod} · integration ${counts.integration} · branch ${counts.branch} — ${counts.updated} linhas atualizadas (${((Date.now() - t0) / 1000).toFixed(1)}s)`)
   return counts

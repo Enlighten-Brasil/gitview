@@ -25,6 +25,7 @@ import { jobsRoutes } from './lib/api/jobs-routes'
 import { maintenanceRoutes } from './lib/api/maintenance-routes'
 import { reposRoutes } from './lib/api/repos-routes'
 import { createRouter, isLoopback } from './lib/api/router'
+import { settingsRoutes } from './lib/api/settings-routes'
 import { cleanLocalData } from './lib/clean'
 import { loadConfig, rootDir, saveConfig } from './lib/config'
 import { currentUser, devicePoll, deviceStart, getToken, listOrgRepos, listOrgs, listUserRepos } from './lib/github'
@@ -34,6 +35,7 @@ import { createJobRunner } from './lib/jobs/runner'
 import { displayRefName, resolveIntegRefsAsync, resolveProdRefAsync } from './lib/refs'
 import { discoverRepos, MANAGED_REPOS_DIR, resolveReposRootSafe } from './lib/repos'
 import { readRegistry, repoRegistryPath, seedRegistry, writeRegistry } from './lib/repos-registry'
+import { legacyEnvPresent, readSettings, writeSettings } from './lib/settings'
 
 /**
  * Cache por processo da resolução de refs: o hint spawna git por repo (~0,5 s
@@ -253,6 +255,32 @@ const maintenanceDeps = {
   busy: () => queueState.jobs.some(j => j.status === 'queued' || j.status === 'running'),
 }
 
+/** settings globais (#328) — arquivo data/settings.json, ao lado do registro de repos */
+const settingsDeps = {
+  read: () => readSettings(join(rootDir, 'data', 'settings.json')),
+  write: (s: Parameters<typeof writeSettings>[0]) => writeSettings(s, join(rootDir, 'data', 'settings.json')),
+  legacyEnvKeys: () => legacyEnvPresent(readEnvFileSafe()),
+  perRepoRefs: () => loadRegistry().repos.map(r => ({
+    id: r.id,
+    production: r.refs.production ?? null,
+    integration: r.refs.integration ?? [],
+  })),
+}
+
+/** lê o .env como mapa (só para o aviso de chaves legadas); ausente = vazio */
+function readEnvFileSafe(): Record<string, string | undefined> {
+  const p = join(rootDir, '.env')
+  if (!existsSync(p))
+    return {}
+  const out: Record<string, string | undefined> = {}
+  for (const line of readFileSync(p, 'utf-8').split(/\r?\n/)) {
+    const m = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/)
+    if (m)
+      out[m[1]] = m[2].replace(/^'|'$/g, '')
+  }
+  return out
+}
+
 function readBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = []
@@ -283,7 +311,7 @@ function send(res: ServerResponse, status: number, body: unknown, headers?: Reco
 
 /** rotas da v2 — cada issue filha (#328 settings) acrescenta as suas aqui */
 function apiRoutes() {
-  return [...authRoutes(authDeps), ...reposRoutes(reposDeps), ...jobsRoutes(jobsDeps), ...maintenanceRoutes(maintenanceDeps)]
+  return [...authRoutes(authDeps), ...reposRoutes(reposDeps), ...jobsRoutes(jobsDeps), ...maintenanceRoutes(maintenanceDeps), ...settingsRoutes(settingsDeps)]
 }
 
 export function apiPlugin(): Plugin {

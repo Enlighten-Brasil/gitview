@@ -8,7 +8,8 @@ import { rootDir } from './config'
 
 /** entradas de `data/` que a limpeza NUNCA apaga (dado de gestão, não regenerável) */
 export function isProtectedDataEntry(entry: string): boolean {
-  return entry === 'repos.json'
+  // dado de GESTÃO (não regenerável): registro de repos e settings globais
+  return entry === 'repos.json' || entry === 'settings.json'
 }
 
 /**

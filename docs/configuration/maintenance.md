@@ -5,7 +5,7 @@ description: What is regenerable, what survives cleanup, and when to re-collect 
 
 # Data maintenance
 
-Everything the dashboard shows is generated data: the database and the JSONs rebuild themselves from the repositories. `.env` and `team.local.json` do not, and no cleanup ever touches them.
+Everything the dashboard shows is generated data: the database and the JSONs rebuild themselves from the repositories. `.env`, `data/settings.json`, `data/repos.json` and `team.local.json` do not, and no cleanup ever touches them.
 
 ## What is regenerable
 
@@ -14,7 +14,9 @@ Everything the dashboard shows is generated data: the database and the JSONs reb
 | `data/gitview.db` (+ `-wal`/`-shm`) | yes | database recreated by the collectors |
 | `public/data/*.json` | yes | the 8 fixed JSONs + the per-repo `graph-*.json` the frontend reads |
 | `data/repos/` | yes, but slow | bare clones; re-cloning is the expensive part |
-| `.env` | **no** | machine config and the token |
+| `.env` | **no** | environment and the token |
+| `data/settings.json` | **no** | global settings (edited in `/settings`) |
+| `data/repos.json` | **no** | repo registry — refs, excludePaths per repo |
 | `team.local.json` | **no** | the team roster |
 
 ## The actions

@@ -5,7 +5,25 @@ description: "The GITVIEW_* keys in .env: defaults, shell-vs-file precedence, an
 
 # The `.env` file
 
-The `.env` holds the machine config: GitHub credentials, where the clones live, what to skip and which timezone the charts use. It is gitignored, it carries the project's only secret (`GITVIEW_GITHUB_TOKEN`), and it is created from `.env.example` on the first run of `pnpm dev`, `pnpm start` or any collector.
+The `.env` holds environment and secrets: GitHub credentials and where the clones live. The global settings (timezone, graph window, branch stale days, exclusion globs, bots, GitHub org/client id) moved to `data/settings.json`, edited in **Config → Geral** (`/settings`). `.env` is gitignored, it carries the project's only secret (`GITVIEW_GITHUB_TOKEN`), and it is created from `.env.example` on the first run of `pnpm dev`, `pnpm start` or any collector.
+
+## Settings (`data/settings.json`)
+
+| field | what it does | default |
+|---|---|---|
+| `timezone` | timezone of all time buckets (IANA) | `America/Sao_Paulo` |
+| `graphWindow` | commits per repo in `graph-<repo>.json` | `1000` |
+| `branchStaleDays` | days without activity for a branch to be `pousada` | `30` |
+| `excludePaths` | globs added to the line exclusions | empty → built-in list only |
+| `botBranches` | exact branch names treated as bot branches | empty |
+| `bots` / `githubBots` | extra git bot names / GitHub bot logins | empty |
+| `githubOrg` | default org for the repo picker and team import | empty |
+| `githubClientId` | public OAuth/GitHub App client id (enables device flow) | empty |
+
+- `data/settings.json` is gitignored and is NOT regenerable: no cleanup touches it. It is edited through `GET/PATCH /api/settings` (the `/settings` form).
+- Precedence per field: **shell (`GITVIEW_*`) > `data/settings.json` > `.env` (legacy) > default**.
+- Per-repo refs (`production`, `integration`) and `excludePaths` live in `data/repos.json`, edited in the `/repos` CRUD (`PATCH /api/repos/:id`). The global `GITVIEW_PRODUCTION_REF`/`GITVIEW_INTEGRATION_REFS` remain as fallback for repos without their own.
+- **Legacy keys** — `GITVIEW_DEFAULT_REPOS`, `GITVIEW_PRODUCTION_REF`, `GITVIEW_INTEGRATION_REFS` and the old `.env` copies of the settings fields are still read as a fallback (a one-time warning names them). Move them to `/settings` / `/repos`; `.env` keeps only `GITVIEW_GITHUB_TOKEN` and `GITVIEW_REPOS_ROOT`.
 
 ## GitHub
 

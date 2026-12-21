@@ -1,97 +1,125 @@
 <script setup lang="ts">
-import type { RepoRefs, SetupStatus } from '@/setup'
-import { useToast } from '@nuxt/ui/composables'
 /**
- * Geral: repos no dashboard + refs de produção/integração + manutenção dos
- * dados locais + resumo da conta.
- * Gerenciar repositórios e conta agora têm rotas próprias (/settings/*).
+ * Configurações — Geral (issue #328): settings globais via API REST do kit
+ * (`GET/PATCH /api/settings` → `data/settings.json`), manutenção dos dados
+ * locais e resumo da conta. Refs e excludePaths agora são POR REPO (no CRUD
+ * `/repos`); o card global "Refs dos repositórios" saiu.
  */
-import { computed, onMounted, ref } from 'vue'
+import type { SettingsResponse } from '@/settings-api'
+import { useToast } from '@nuxt/ui/composables'
+import { onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { collectError, collecting, collectLog, collectSucceeded, startCollect } from '@/collect'
+import AsyncState from '@/components/ui/AsyncState.vue'
+import Panel from '@/components/ui/Panel.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { stats } from '@/data'
 import { getCachedStatus, resetBoot, serverMode } from '@/router/guards'
-import { cleanLocalData, fetchSetupStatus, saveRepoRefs } from '@/setup'
+import { getSettings, patchSettings } from '@/settings-api'
+import { cleanLocalData } from '@/setup'
 
+const { t } = useI18n({ useScope: 'global' })
 const router = useRouter()
 const toast = useToast()
 const confirm = useConfirm()
-const status = ref<SetupStatus | null>(null)
 
-// ---------------------------------------------------------------------------
-// refs dos repositórios (GITVIEW_PRODUCTION_REF / GITVIEW_INTEGRATION_REFS)
-// ---------------------------------------------------------------------------
-const prodRef = ref('')
-const integRefs = ref('')
-const resolvedRefs = ref<RepoRefs[] | null>(null)
-const refsLoading = ref(false)
-const refsSaving = ref(false)
-const refsError = ref<string | null>(null)
+const loading = ref(true)
+const error = ref<string | null>(null)
+const data = ref<SettingsResponse | null>(null)
 
-/** hint somente-leitura: o resolvido por repo vem do servidor (spawna git lá, nunca no browser) */
-async function loadResolvedRefs() {
+// form (strings para os inputs; convertidos no save)
+const timezone = ref('')
+const graphWindow = ref('')
+const branchStaleDays = ref('')
+const excludePaths = ref('')
+const botBranches = ref('')
+const bots = ref('')
+const githubBots = ref('')
+const githubOrg = ref('')
+const githubClientId = ref('')
+const saving = ref(false)
+const saveError = ref<string | null>(null)
+
+function fillForm(s: SettingsResponse | null): void {
+  if (!s)
+    return
+  timezone.value = s.settings.timezone ?? ''
+  graphWindow.value = String(s.settings.graphWindow ?? '')
+  branchStaleDays.value = String(s.settings.branchStaleDays ?? '')
+  excludePaths.value = (s.settings.excludePaths ?? []).join(', ')
+  botBranches.value = (s.settings.botBranches ?? []).join(', ')
+  bots.value = (s.settings.bots ?? []).join(', ')
+  githubBots.value = (s.settings.githubBots ?? []).join(', ')
+  githubOrg.value = s.settings.githubOrg ?? ''
+  githubClientId.value = s.settings.githubClientId ?? ''
+}
+
+async function load(): Promise<void> {
+  if (!serverMode) {
+    loading.value = false
+    return
+  }
+  loading.value = true
+  error.value = null
+  try {
+    data.value = await getSettings()
+    fillForm(data.value)
+  }
+  catch (err) {
+    error.value = (err as Error).message
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+
+const splitCsv = (s: string): string[] => s.split(',').map(x => x.trim()).filter(Boolean)
+const emptyToNull = (s: string): string | null => (s.trim() ? s.trim() : null)
+
+async function save(): Promise<void> {
   if (!serverMode)
     return
-  refsLoading.value = true
-  refsError.value = null
+  saving.value = true
+  saveError.value = null
   try {
-    const st = await fetchSetupStatus({ refs: true })
-    resolvedRefs.value = st.resolvedRefs ?? []
+    const res = await patchSettings({
+      timezone: emptyToNull(timezone.value),
+      graphWindow: graphWindow.value.trim() ? Number(graphWindow.value) : null,
+      branchStaleDays: branchStaleDays.value.trim() ? Number(branchStaleDays.value) : null,
+      excludePaths: splitCsv(excludePaths.value),
+      botBranches: splitCsv(botBranches.value),
+      bots: splitCsv(bots.value),
+      githubBots: splitCsv(githubBots.value),
+      githubOrg: emptyToNull(githubOrg.value),
+      githubClientId: emptyToNull(githubClientId.value),
+    })
+    data.value = data.value ? { ...data.value, settings: res.settings, stored: res.stored } : data.value
+    fillForm(data.value)
+    toast.add({ title: 'Settings salvos', description: 'gravados em data/settings.json — valem na próxima coleta.', color: 'success' })
   }
   catch (err) {
-    refsError.value = (err as Error).message
+    saveError.value = (err as Error).message
+    toast.add({ title: 'Falha ao salvar os settings', description: saveError.value, color: 'error' })
   }
   finally {
-    refsLoading.value = false
+    saving.value = false
   }
 }
-
-async function saveRefs() {
-  refsSaving.value = true
-  try {
-    const saved = await saveRepoRefs({
-      productionRef: prodRef.value.trim(),
-      integrationRefs: integRefs.value.split(',').map(s => s.trim()).filter(Boolean),
-    })
-    // a config efetiva pode diferir do digitado (vazio → default): ressincroniza os inputs
-    prodRef.value = saved.productionRef ?? ''
-    integRefs.value = (saved.integrationRefs ?? []).join(',')
-    toast.add({ title: 'Refs salvas', description: 'o .env foi atualizado — a coleta usa os valores resolvidos por repo.', color: 'success' })
-    getCachedStatus(true).then((st) => {
-      status.value = st
-    })
-    await loadResolvedRefs()
-  }
-  catch (err) {
-    toast.add({ title: 'Falha ao salvar as refs', description: (err as Error).message, color: 'error' })
-  }
-  finally {
-    refsSaving.value = false
-  }
-}
-
-onMounted(async () => {
-  status.value = await getCachedStatus()
-  prodRef.value = status.value?.productionRef ?? ''
-  integRefs.value = (status.value?.integrationRefs ?? []).join(',')
-  // em background: resolver 14 repos spawna git (~6s na 1ª vez; cache no servidor)
-  loadResolvedRefs()
-})
 
 // ---------------------------------------------------------------------------
-// manutenção: recoletar tudo / limpar+recoletar / apagar dados (regeneráveis)
-// ações destrutivas passam pelo useConfirm (UModal) — nada de swap inline
+// manutenção: recoletar tudo / limpar+recoletar / apagar dados
 // ---------------------------------------------------------------------------
 const maintenanceRan = ref(false)
-const maintenanceLog = computed(() => collectLog.value.slice(-8))
 
-function recollectAll() {
+function recollectAll(): void {
   maintenanceRan.value = true
   startCollect(true)
 }
 
-async function wipeAndRecollect() {
+async function wipeAndRecollect(): Promise<void> {
   const ok = await confirm({
     title: 'Limpar e recoletar?',
     description: 'O banco e os JSONs são apagados e recriados na sequência (coleta completa). Os clones não são tocados.',
@@ -103,17 +131,17 @@ async function wipeAndRecollect() {
   startCollect(false, true)
 }
 
-// apagar sem recoletar: volta ao estado de primeira execução (setup → /repos vazio)
+// "apagar dados" NÃO apaga o registro de repos nem os clones por padrão
 const deleteRepos = ref(false)
 const deleting = ref(false)
 const deleteError = ref<string | null>(null)
 
-async function deleteAllData() {
+async function deleteAllData(): Promise<void> {
   const ok = await confirm({
     title: 'Apagar os dados locais?',
     description: deleteRepos.value
       ? 'Banco, JSONs e os clones em data/repos serão apagados — volta ao setup, sem recoletar.'
-      : 'Banco e JSONs são apagados (os clones em data/repos ficam) — volta ao setup, sem recoletar.',
+      : 'Banco e JSONs são apagados (os clones e o registro de repos ficam) — volta ao setup, sem recoletar.',
     confirmLabel: 'apagar dados',
   })
   if (!ok)
@@ -123,7 +151,6 @@ async function deleteAllData() {
   try {
     await cleanLocalData(deleteRepos.value)
     toast.add({ title: 'Dados apagados', description: 'de volta ao setup.', color: 'neutral' })
-    // derruba o estado de "tem dados" na memória e cai no setup — sem reload
     stats.value = null
     resetBoot()
     await router.replace('/setup')
@@ -134,178 +161,97 @@ async function deleteAllData() {
     deleting.value = false
   }
 }
+
+// resumo da conta
+const status = ref<Awaited<ReturnType<typeof getCachedStatus>>>(null)
+onMounted(async () => {
+  status.value = await getCachedStatus()
+})
 </script>
 
 <template>
   <div class="flex flex-col gap-6">
-    <UCard>
-      <div class="flex flex-col gap-4">
-        <div class="flex items-center gap-2 font-medium">
-          <UIcon name="i-lucide-package" class="size-5" />
-          Repositórios no dashboard
-          <UBadge color="neutral" variant="subtle" size="sm" class="ml-auto">
-            {{ status?.repos.length ?? 0 }}
-          </UBadge>
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          <UBadge
-            v-for="r in status?.repos ?? []"
-            :key="r"
-            color="neutral"
-            variant="soft"
-            size="sm"
-          >
-            {{ r }}
-          </UBadge>
-        </div>
-        <div class="flex justify-end gap-2">
-          <UButton
-            label="perfis e times"
-            icon="i-lucide-users"
-            trailing-icon="i-lucide-arrow-right"
-            color="neutral"
-            variant="outline"
-            to="/teams"
-          />
-        </div>
-      </div>
-    </UCard>
+    <Panel :title="t('ui.settings.title')" icon="i-lucide-sliders-horizontal">
+      <AsyncState :loading="loading" :error="error" :empty="!serverMode && !data" @retry="load">
+        <template #empty>
+          <p class="text-sm text-muted">
+            Settings só existem no dev server.
+          </p>
+        </template>
 
-    <!-- refs de produção/integração (GITVIEW_PRODUCTION_REF / GITVIEW_INTEGRATION_REFS) -->
-    <UCard>
-      <div class="flex flex-col gap-4">
-        <div class="flex items-center gap-2 font-medium">
-          <UIcon name="i-lucide-git-branch" class="size-5" />
-          Refs dos repositórios
-        </div>
-        <p class="text-sm text-dimmed">
-          Quais branches a coleta trata como produção e integração. Produção vazia =
-          detecção automática por repo (<code>origin/HEAD → HEAD → main → master</code>);
-          integração vazia = <code>develop,staging</code>. Valor que não existe num repo
-          não quebra a coleta: aquele repo cai na detecção automática com um aviso.
-        </p>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <UFormField label="Ref de produção (GITVIEW_PRODUCTION_REF)">
-            <UInput
-              v-model="prodRef"
-              placeholder="auto (HEAD do clone)"
-              class="w-full"
-              :disabled="!serverMode"
-              @keyup.enter="saveRefs"
-            />
-          </UFormField>
-          <UFormField label="Refs de integração (GITVIEW_INTEGRATION_REFS)">
-            <UInput
-              v-model="integRefs"
-              placeholder="develop,staging"
-              class="w-full"
-              :disabled="!serverMode"
-              @keyup.enter="saveRefs"
-            />
-          </UFormField>
-        </div>
-        <div class="flex justify-end">
-          <UButton
-            label="salvar refs"
-            icon="i-lucide-save"
-            color="neutral"
-            variant="outline"
-            :loading="refsSaving"
-            :disabled="!serverMode"
-            @click="saveRefs"
-          />
-        </div>
-
-        <!-- hint somente-leitura: o que a coleta vai usar de fato em cada clone -->
-        <div class="flex flex-col gap-2">
-          <div class="flex items-center gap-2 text-sm font-medium">
-            O que a coleta vai usar
-            <UIcon
-              v-if="refsLoading"
-              name="i-lucide-loader-circle"
-              class="size-4 animate-spin text-dimmed"
-            />
-            <UBadge v-else-if="resolvedRefs" color="neutral" variant="subtle" size="sm">
-              {{ resolvedRefs.length }} repos
-            </UBadge>
-          </div>
+        <div class="flex flex-col gap-4">
           <UAlert
-            v-if="refsError"
-            color="error"
+            v-if="data?.legacyEnvKeys.length"
+            color="warning"
             variant="subtle"
-            icon="i-lucide-circle-x"
-            :title="refsError"
+            icon="i-lucide-triangle-alert"
+            :title="t('ui.settings.legacyTitle')"
+            :description="`${t('ui.settings.legacyDescription')} ${data.legacyEnvKeys.join(', ')}`"
           />
-          <p v-else-if="refsLoading && !resolvedRefs" class="text-sm text-dimmed">
-            resolvendo as refs nos clones locais…
-          </p>
-          <table v-else-if="resolvedRefs?.length" class="data-table">
-            <thead>
-              <tr>
-                <th>repo</th>
-                <th>produção</th>
-                <th>integração</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in resolvedRefs" :key="r.name">
-                <td>{{ r.name }}</td>
-                <td>
-                  <UBadge v-if="r.production" color="neutral" variant="soft" size="sm">
-                    {{ r.production }}
-                  </UBadge>
-                  <span
-                    v-if="r.productionFallback"
-                    class="align-middle text-warning"
-                    :title="`a ref explícita não existe em ${r.name} — a coleta cai na detecção automática`"
-                  >
-                    <UIcon name="i-lucide-triangle-alert" class="size-3.5" />
-                  </span>
-                  <span v-if="r.error" class="text-error text-xs" :title="r.error">sem ref resolvível</span>
-                </td>
-                <td>
-                  <div class="flex flex-wrap items-center gap-1">
-                    <UBadge
-                      v-for="i in r.integration"
-                      :key="i"
-                      color="neutral"
-                      variant="soft"
-                      size="sm"
-                    >
-                      {{ i }}
-                    </UBadge>
-                    <span v-if="!r.integration.length" class="text-dimmed">—</span>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-else-if="resolvedRefs" class="text-sm text-dimmed">
-            Nenhum repo descoberto — configure os repositórios primeiro.
-          </p>
-        </div>
-      </div>
-    </UCard>
 
-    <!-- manutenção dos dados locais (banco + JSONs são 100% regeneráveis) -->
-    <UCard>
-      <div class="flex flex-col gap-4">
-        <div class="flex items-center gap-2 font-medium">
-          <UIcon name="i-lucide-database" class="size-5" />
-          Manutenção dos dados locais
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField label="timezone (IANA)">
+              <UInput v-model="timezone" placeholder="America/Sao_Paulo" class="w-full" />
+            </UFormField>
+            <UFormField label="graphWindow (commits)">
+              <UInput v-model="graphWindow" type="number" min="1" placeholder="1000" class="w-full" />
+            </UFormField>
+            <UFormField label="branchStaleDays">
+              <UInput v-model="branchStaleDays" type="number" min="0" placeholder="30" class="w-full" />
+            </UFormField>
+            <UFormField label="githubOrg (default do picker e da importação de times)">
+              <UInput v-model="githubOrg" placeholder="minha-org" class="w-full" />
+            </UFormField>
+            <UFormField label="githubClientId (habilita o device flow)">
+              <UInput v-model="githubClientId" placeholder="Iv… / Ov…" class="w-full" />
+            </UFormField>
+            <UFormField label="excludePaths (globs extras, CSV)">
+              <UInput v-model="excludePaths" placeholder="docs/api/**, themes/**/vendor/**" class="w-full" />
+            </UFormField>
+            <UFormField label="botBranches (CSV)">
+              <UInput v-model="botBranches" placeholder="bot/foo" class="w-full" />
+            </UFormField>
+            <UFormField label="bots (nomes no git, CSV)">
+              <UInput v-model="bots" placeholder="dependabot[bot]" class="w-full" />
+            </UFormField>
+            <UFormField label="githubBots (logins, CSV)">
+              <UInput v-model="githubBots" placeholder="dependabot" class="w-full" />
+            </UFormField>
+          </div>
+
+          <p class="text-xs text-dimmed">
+            {{ t('ui.settings.defaultsNote') }}
+          </p>
+
+          <p v-if="saveError" class="text-xs text-error">
+            {{ saveError }}
+          </p>
+
+          <div class="flex justify-end">
+            <UButton
+              :label="t('ui.settings.save')"
+              icon="i-lucide-save"
+              :loading="saving"
+              :disabled="loading"
+              @click="save"
+            />
+          </div>
         </div>
+      </AsyncState>
+    </Panel>
+
+    <Panel :title="t('ui.settings.maintenanceTitle')" icon="i-lucide-database">
+      <div class="flex flex-col gap-4">
         <p class="text-sm text-dimmed">
           O banco e os JSONs do dashboard são 100% regeneráveis a partir dos repositórios.
-          Recoletar só gera dados novos;
-          <strong>limpar e recoletar</strong> apaga e gera de novo na sequência;
-          <strong>apagar dados</strong> remove tudo e volta ao setup
-          (os clones em <code>data/repos</code> ficam, a menos que você marque a opção).
+          Recoletar só gera dados novos; <strong>limpar e recoletar</strong> apaga e gera de novo na sequência;
+          <strong>apagar dados</strong> remove tudo e volta ao setup (os clones em <code>data/repos</code> ficam, a menos que você marque a opção).
         </p>
 
         <pre
-          v-if="collecting && maintenanceLog.length"
+          v-if="collecting && collectLog.length"
           class="max-h-40 overflow-auto rounded bg-accented p-2 font-mono text-xs leading-relaxed whitespace-pre-wrap"
-        >{{ maintenanceLog.join('\n') }}</pre>
+        >{{ collectLog.slice(-8).join('\n') }}</pre>
 
         <UAlert
           v-if="maintenanceRan && collectSucceeded && !collecting"
@@ -361,11 +307,10 @@ async function deleteAllData() {
           </div>
         </div>
       </div>
-    </UCard>
+    </Panel>
 
-    <UCard>
+    <Panel :title="t('ui.settings.accountTitle')" icon="i-lucide-github">
       <div class="flex items-center gap-2">
-        <UIcon name="i-lucide-github" class="size-5" />
         <template v-if="status?.auth">
           <span class="text-sm">
             Conectado como <span class="font-medium">@{{ status.auth.login }}</span>
@@ -390,6 +335,6 @@ async function deleteAllData() {
           />
         </template>
       </div>
-    </UCard>
+    </Panel>
   </div>
 </template>

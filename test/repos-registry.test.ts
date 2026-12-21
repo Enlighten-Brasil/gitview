@@ -160,6 +160,7 @@ describe('limpeza de dados', () => {
   it('protege o registro de repos da limpeza; o resto de data/ é regenerável', async () => {
     const { isProtectedDataEntry } = await import('../scripts/lib/clean')
     expect(isProtectedDataEntry('repos.json')).toBe(true)
+    expect(isProtectedDataEntry('settings.json')).toBe(true)
     expect(isProtectedDataEntry('gitview.db')).toBe(false)
     expect(isProtectedDataEntry('repos')).toBe(false)
     expect(isProtectedDataEntry('logs')).toBe(false)
